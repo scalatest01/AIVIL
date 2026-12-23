@@ -6,7 +6,7 @@ const cors    = require("cors");
 const crypto  = require("crypto");
 const { subtle } = crypto.webcrypto;
 const { createClient } = require("@supabase/supabase-js");
-const rateLimit = require("express-rate-limit");
+const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
 
 // ─── REQUIRED ENV — FAIL FAST ─────────────────────────────────────────────────
 const SIGNING_SECRET = process.env.AIVIL_SIGNING_SECRET;
@@ -57,9 +57,9 @@ app.use(cors({
 const makeLimiter = (windowMs, max, message) => rateLimit({
   windowMs, max,
   message: { error: message },
-  keyGenerator: (req) => req.headers.authorization || req.ip || "unknown",
+  keyGenerator: (req) => req.headers.authorization || ipKeyGenerator(req.ip || "unknown"),
   standardHeaders: true, legacyHeaders: false,
-  validate: { xForwardedForHeader: false, ipKeyGenerator: false },
+  validate: { xForwardedForHeader: false },
   skip: (req) => req.path === "/webhooks/stripe",
 });
 
