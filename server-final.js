@@ -24,6 +24,14 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_KEY
 );
 
+// Logins use their own client: signing a user in on `supabase` would make its
+// later database queries run as that user instead of the service role.
+const newAuthClient = () => createClient(
+  process.env.SUPABASE_URL,
+  process.env.SUPABASE_SERVICE_KEY,
+  { auth: { persistSession: false, autoRefreshToken: false } }
+);
+
 const API_BASE      = process.env.API_URL      || "https://api.aivildev.com";
 const REGISTRY_BASE = process.env.REGISTRY_URL || "https://aivildev.com";
 
@@ -236,7 +244,7 @@ app.post("/auth/register", registerLimiter, authLimiter, async (req, res) => {
 
 app.post("/auth/login", authLimiter, async (req, res) => {
   const { email, password } = req.body;
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await newAuthClient().auth.signInWithPassword({ email, password });
   if (error) return res.status(401).json({ error: error.message });
   const { data: dev } = await supabase.from("developers").select("*").eq("id", data.user.id).single();
   res.json({ success: true, token: data.session.access_token, developer: dev });
