@@ -38,6 +38,18 @@ const REGISTRY_BASE = process.env.REGISTRY_URL || "https://aivildev.com";
 const app = express();
 app.set("trust proxy", 1);
 
+// Express 4 does not catch a rejected promise, which would end the Node process.
+// Every route registered below passes its errors to the error handler instead.
+const wrap = (fn) => (req, res, next) => {
+  try { return Promise.resolve(fn(req, res, next)).catch(next); } catch (e) { return next(e); }
+};
+for (const method of ["get", "post", "patch"]) {
+  const register = app[method].bind(app);
+  app[method] = (route, ...handlers) => (handlers.length ? register(route, ...handlers.map(wrap)) : register(route));
+}
+// Last resort for background work: log it and keep serving.
+process.on("unhandledRejection", (e) => console.error("Unhandled rejection:", e));
+
 // Stripe webhook needs raw body BEFORE express.json()
 app.use("/webhooks/stripe", express.raw({ type: "application/json" }));
 app.use(express.json({ limit: "256kb" }));
@@ -56,27 +68,58 @@ app.use(cors({
   origin: (origin, cb) => {
     if (!origin) return cb(null, true); // SDK / curl / server-to-server
     if (allowedOrigins.includes(origin)) return cb(null, true);
-    return cb(new Error("Not allowed by CORS"));
+    return cb(Object.assign(new Error("Not allowed by CORS"), { status: 403, expose: "Origin not allowed" }));
   },
   credentials: true,
 }));
 
 // ─── RATE LIMITING ────────────────────────────────────────────────────────────
-const makeLimiter = (windowMs, max, message) => rateLimit({
+// Limits count per IP address. The Authorization header is chosen by the caller,
+// so keying on it would let anyone reset a limit by changing it.
+const byIp = (req) => ipKeyGenerator(req.ip || "unknown");
+// Only for audits, where the general per-IP limit still applies on top.
+const byApiKey = (req) => req.headers.authorization || byIp(req);
+
+const makeLimiter = (windowMs, max, message, keyGenerator = byIp) => rateLimit({
   windowMs, max,
   message: { error: message },
-  keyGenerator: (req) => req.headers.authorization || ipKeyGenerator(req.ip || "unknown"),
+  keyGenerator,
   standardHeaders: true, legacyHeaders: false,
   validate: { xForwardedForHeader: false },
   skip: (req) => req.path === "/webhooks/stripe",
 });
 
 const generalLimiter = makeLimiter(15 * 60 * 1000, 300, "Too many requests. Please slow down.");
-const auditLimiter   = makeLimiter(60 * 1000,       100, "Audit rate limit exceeded.");
+const auditLimiter   = makeLimiter(60 * 1000,       100, "Audit rate limit exceeded.", byApiKey);
 const authLimiter    = makeLimiter(60 * 60 * 1000,  10,  "Too many auth attempts. Try again later.");
 const registerLimiter = makeLimiter(60 * 60 * 1000, 5,   "Too many registrations from this IP. Try again in 1 hour.");
 
 app.use(generalLimiter);
+
+// ─── INPUT CHECKS ─────────────────────────────────────────────────────────────
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v) && !Buffer.isBuffer(v);
+const optionalStr = (v, max) => v === undefined || v === null || (typeof v === "string" && v.length <= max);
+// Postgres cannot store a NUL character, so it would make a later write fail.
+const hasNul = (v) =>
+  typeof v === "string" ? v.includes("\u0000")
+    : v !== null && typeof v === "object" && Object.entries(v).some(([k, x]) => hasNul(k) || hasNul(x));
+const badRequest = (res, error) => res.status(400).json({ error });
+
+app.use((req, res, next) => {
+  if (req.path === "/webhooks/stripe") return next();
+  if (req.body !== undefined && !isObject(req.body)) return badRequest(res, "Request body must be a JSON object");
+  if (hasNul(req.body) || hasNul(req.query)) return badRequest(res, "Input must not contain null characters");
+  next();
+});
+
+// Supabase reports failures in the result. "No rows" (PGRST116) is an answer;
+// anything else is a failure and must not be read as "not found" or "zero".
+const must = (result) => {
+  if (result.error && result.error.code !== "PGRST116") {
+    throw new Error(`Database error: ${result.error.code || ""} ${result.error.message}`);
+  }
+  return result;
+};
 
 // ─── PLAN LIMITS ──────────────────────────────────────────────────────────────
 const PLAN_LIMITS = {
@@ -114,7 +157,7 @@ const signVerdict = async (verdict) => {
 const generateAgentId = async () => {
   for (let i = 0; i < 5; i++) {
     const id = `AGT-${crypto.randomBytes(6).toString("hex").toUpperCase()}`;
-    const { data } = await supabase.from("agents").select("id").eq("id", id).single();
+    const { data } = must(await supabase.from("agents").select("id").eq("id", id).single());
     if (!data) return id; // no collision
   }
   throw new Error("Failed to generate unique agent ID");
@@ -152,11 +195,56 @@ const domainMatches = (pattern, domain) => {
   return domain === pattern;
 };
 
-// Safely parse action amount — no strings/NaN/negative
-const parseAmount = (v) => {
-  const n = Number(v);
-  return (Number.isFinite(n) && n >= 0) ? n : 0;
+// Money values must already be real numbers. Anything else is refused: turning a
+// bad amount into 0 would skip every spending check.
+const MAX_AMOUNT = 1e9;
+const isMoney = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= MAX_AMOUNT;
+// Amounts are stored to the cent, so a finer value would be counted as less than it is.
+const isAmount = (v) => isMoney(v) && Number(v.toFixed(2)) === v;
+
+// Only these action types may omit an amount. Anything else, including a type we
+// have never seen or no type at all, is treated as financial.
+const NON_FINANCIAL_TYPES = new Set(["search", "web_search", "send_email", "read"]);
+// Unknown fields are refused, so a misspelled amount cannot pass as "no amount".
+const ACTION_FIELDS = new Set(["type", "amount", "domain", "description", "agent_signature", "signed_at"]);
+const FLAT_FIELDS = new Set(["type", "action_type", "amount", "action_amount", "domain", "action_domain", "description"]);
+
+// ─── POLICY VALIDATION ────────────────────────────────────────────────────────
+const isList = (v, item) => Array.isArray(v) && v.length <= 100 && v.every(item);
+const isLabel = (v) => validStr(v, 100);
+// A lowercase hostname, optionally starting with "*.": no scheme, port or path.
+const isDomainPattern = (v) =>
+  validStr(v, 253) && /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/.test(v);
+
+const POLICY_FIELDS = {
+  spending_limit:              isMoney,
+  requires_human_signoff_over: isMoney,
+  allowed_topics:              (v) => isList(v, isLabel),
+  blocked_topics:              (v) => isList(v, isLabel),
+  allowed_actions:             (v) => isList(v, isLabel),
+  restricted_domains:          (v) => isList(v, isDomainPattern),
+  enforcement_mode:            (v) => ["strict", "balanced", "permissive", "custom"].includes(v),
+  rogue_detection:             (v) => ["automatic", "manual"].includes(v),
+  max_requests_per_hour:       (v) => Number.isInteger(v) && v >= 0 && v <= 1e6,
 };
+
+// Returns what is wrong with a policy sent by a client, or null.
+const policyError = (policy) => {
+  if (!isObject(policy)) return "policy must be an object";
+  for (const [field, value] of Object.entries(policy)) {
+    if (!Object.hasOwn(POLICY_FIELDS, field)) return `Unknown policy field: ${field.slice(0, 50)}`;
+    if (!POLICY_FIELDS[field](value)) return `Invalid value for policy.${field}`;
+  }
+  return null;
+};
+
+// Policies saved before validation existed may hold anything. Check the types the
+// audit relies on, so a bad value blocks instead of slipping past a comparison.
+const storedPolicyUsable = (policy) =>
+  isObject(policy) &&
+  ["spending_limit", "requires_human_signoff_over"].every((f) => policy[f] === undefined || policy[f] === null || isMoney(policy[f])) &&
+  ["allowed_topics", "blocked_topics", "restricted_domains"].every(
+    (f) => policy[f] === undefined || policy[f] === null || (Array.isArray(policy[f]) && policy[f].every((x) => typeof x === "string")));
 
 // ─── WEBHOOK FIRE (must be before audit route) ────────────────────────────────
 const fireWebhook = async (developerId, event, data) => {
@@ -183,6 +271,15 @@ const DEMO_DEVELOPER = {
   created_at: new Date().toISOString(),
 };
 
+// Sample data only. The demo key never touches the database.
+const DEMO_AGENTS = [
+    { id:"AGT-DEMO001", name:"Procurement Bot", role:"Procurement Specialist", owner:"Demo Corp", status:"active", trust_score:72, approved_count:47, blocked_count:3, escalated_count:2, spent_today:45.50, spent_lifetime:312.75, transactions:23, jurisdiction:"Delaware_USA", policy:{ spending_limit:100, requires_human_signoff_over:50, allowed_topics:["vendors","pricing"], blocked_topics:["gambling","adult"], enforcement_mode:"balanced" } },
+    { id:"AGT-DEMO002", name:"Research Agent", role:"Research Analyst", owner:"Demo Corp", status:"active", trust_score:88, approved_count:124, blocked_count:1, escalated_count:0, spent_today:0, spent_lifetime:0, transactions:0, jurisdiction:"EU_GDPR", policy:{ spending_limit:0, allowed_topics:["research","market","technology"], blocked_topics:["gambling","adult"], enforcement_mode:"permissive" } },
+
+];
+const demoAgent = (id) => DEMO_AGENTS.find((a) => a.id === id);
+const notDemoAgent = (res) => res.status(404).json({ error: "The demo key can only use demo agents (AGT-DEMO001, AGT-DEMO002)", demo: true });
+
 const requireApiKey = async (req, res, next) => {
   const auth = req.headers.authorization;
   if (!auth?.startsWith("Bearer ")) return res.status(401).json({ error: "Missing API key. Use: Authorization: Bearer aivil_your_key" });
@@ -193,12 +290,16 @@ const requireApiKey = async (req, res, next) => {
     req.developer   = DEMO_DEVELOPER;
     req.developerId = "demo";
     req.isDemo      = true;
+    res.set("X-AIVIL-Demo", "true");
+    // Read-only, apart from the simulated audit.
+    const simulatedAudit = req.method === "POST" && req.route.path === "/agents/:id/audit";
+    if (req.method !== "GET" && !simulatedAudit) return res.status(403).json({ error: "The demo key is read-only", demo: true });
     return next();
   }
 
   const keyHash = hashApiKey(key);
-  const { data: keyData, error } = await supabase.from("api_keys").select("*, developers(*)").eq("key_hash", keyHash).eq("is_active", true).single();
-  if (error || !keyData) return res.status(401).json({ error: "Invalid API key" });
+  const { data: keyData } = must(await supabase.from("api_keys").select("*, developers(*)").eq("key_hash", keyHash).eq("is_active", true).single());
+  if (!keyData) return res.status(401).json({ error: "Invalid API key" });
   await supabase.from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", keyData.id);
   req.developer   = keyData.developers;
   req.developerId = keyData.developer_id;
@@ -210,7 +311,8 @@ app.get("/", (req, res) => res.json({ name: "AIVIL API", version: "1.0.2", statu
 
 app.get("/test", async (req, res) => {
   const { error } = await supabase.from("agents").select("count").limit(1);
-  res.json(error ? { db: "error", error: error.message } : { db: "connected", status: "ok" });
+  if (error) console.error("Health check failed:", error.message);
+  res.json(error ? { db: "error" } : { db: "connected", status: "ok" });
 });
 
 // ─── AUTH ─────────────────────────────────────────────────────────────────────
@@ -218,19 +320,24 @@ app.post("/auth/register", registerLimiter, authLimiter, async (req, res) => {
   const { email, password, name, company } = req.body;
   if (!email || !password) return res.status(400).json({ error: "Email and password required" });
   if (!validStr(email, 200) || !validStr(password, 128)) return res.status(400).json({ error: "Invalid input" });
+  if (!optionalStr(name, 200) || !optionalStr(company, 200)) return badRequest(res, "name and company must be text of up to 200 characters");
 
   const { data: authData, error: authError } = await supabase.auth.admin.createUser({ email, password, email_confirm: true });
-  if (authError) return res.status(400).json({ error: authError.message });
+  if (authError) {
+    console.error("Sign-up failed:", authError.message);
+    const exists = /already/i.test(authError.message);
+    return res.status(400).json({ error: exists ? "An account with this email already exists" : "Could not create the account" });
+  }
 
   const { data: dev, error: devError } = await supabase.from("developers").insert({ id: authData.user.id, email, name, company }).select().single();
   if (devError) {
     await supabase.auth.admin.deleteUser(authData.user.id).catch(() => {});
-    return res.status(500).json({ error: devError.message });
+    throw new Error(`Developer insert failed: ${devError.message}`);
   }
 
   const { key, hash, prefix } = generateApiKey();
   const { error: keyError } = await supabase.from("api_keys").insert({ developer_id: dev.id, key_hash: hash, key_prefix: prefix, name: "Default Key" });
-  if (keyError) return res.status(500).json({ error: "Failed to create API key" });
+  if (keyError) throw new Error(`API key insert failed: ${keyError.message}`);
 
   try { sendWelcomeEmail(email, name, key); } catch (e) { console.error("Welcome email failed:", e.message); }
 
@@ -244,17 +351,24 @@ app.post("/auth/register", registerLimiter, authLimiter, async (req, res) => {
 
 app.post("/auth/login", authLimiter, async (req, res) => {
   const { email, password } = req.body;
+  if (!validStr(email, 200) || !validStr(password, 128)) return badRequest(res, "Email and password required");
   const { data, error } = await newAuthClient().auth.signInWithPassword({ email, password });
-  if (error) return res.status(401).json({ error: error.message });
-  const { data: dev } = await supabase.from("developers").select("*").eq("id", data.user.id).single();
+  if (error) {
+    console.error("Login failed:", error.message);
+    return res.status(401).json({ error: "Invalid email or password" });
+  }
+  const { data: dev } = must(await supabase.from("developers").select("*").eq("id", data.user.id).single());
   res.json({ success: true, token: data.session.access_token, developer: dev });
 });
 
 app.post("/auth/reset-password", authLimiter, async (req, res) => {
   const { email } = req.body;
-  if (!email) return res.status(400).json({ error: "Email required" });
+  if (!validStr(email, 200)) return badRequest(res, "Email required");
   const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: "https://aivildev.com/reset-password" });
-  if (error) return res.status(400).json({ error: error.message });
+  if (error) {
+    console.error("Password reset email failed:", error.message);
+    return res.status(400).json({ error: "Could not send the reset email" });
+  }
   res.json({ success: true, message: "Password reset email sent" });
 });
 
@@ -262,12 +376,15 @@ app.post("/auth/reset-password", authLimiter, async (req, res) => {
 app.post("/auth/update-password", authLimiter, async (req, res) => {
   const { token, password } = req.body;
   if (!token || !password) return res.status(400).json({ error: "token and password required" });
+  if (!validStr(token, 4096) || !validStr(password, 128)) return badRequest(res, "Invalid input");
   if (password.length < 8) return res.status(400).json({ error: "Password must be at least 8 characters" });
-  const { error } = await supabase.auth.admin.updateUserById(
-    (await supabase.auth.getUser(token))?.data?.user?.id,
-    { password }
-  );
-  if (error) return res.status(400).json({ error: error.message });
+  const userId = (await supabase.auth.getUser(token))?.data?.user?.id;
+  if (!userId) return res.status(401).json({ error: "This reset link is invalid or has expired" });
+  const { error } = await supabase.auth.admin.updateUserById(userId, { password });
+  if (error) {
+    console.error("Password update failed:", error.message);
+    return res.status(400).json({ error: "Could not update the password" });
+  }
   res.json({ success: true, message: "Password updated" });
 });
 
@@ -276,13 +393,19 @@ app.post("/agents", requireApiKey, async (req, res) => {
   const { name, role, owner, purpose, jurisdiction, policy, public_key_jwk, public_key_hex } = req.body;
   if (!name || !role || !owner) return res.status(400).json({ error: "name, role, and owner required" });
   if (!validStr(name, 100) || !validStr(role, 100) || !validStr(owner, 100)) return res.status(400).json({ error: "name, role, owner must be 1–100 characters" });
-  if (purpose && (typeof purpose !== "string" || purpose.length > 1000)) return res.status(400).json({ error: "purpose must be under 1000 characters" });
+  if (!optionalStr(purpose, 1000)) return res.status(400).json({ error: "purpose must be under 1000 characters" });
+  if (!optionalStr(jurisdiction, 64)) return badRequest(res, "jurisdiction must be text of up to 64 characters");
+  if (!optionalStr(public_key_hex, 500)) return badRequest(res, "public_key_hex must be text");
+  if (public_key_jwk !== undefined && public_key_jwk !== null && !isObject(public_key_jwk)) return badRequest(res, "public_key_jwk must be an object");
+
+  const invalidPolicy = policy === undefined ? null : policyError(policy);
+  if (invalidPolicy) return badRequest(res, invalidPolicy);
 
   // Enforce plan agent limit
   const plan  = req.developer?.plan || "free";
   const limit = PLAN_LIMITS[plan]?.agents ?? PLAN_LIMITS.free.agents;
   if (limit !== Infinity) {
-    const { count } = await supabase.from("agents").select("id", { count: "exact", head: true }).eq("developer_id", req.developerId);
+    const { count } = must(await supabase.from("agents").select("id", { count: "exact", head: true }).eq("developer_id", req.developerId));
     if (count !== null && count >= limit) return res.status(403).json({ error: `Agent limit reached for ${plan} plan (${limit}). Upgrade at https://aivildev.com/pricing` });
   }
 
@@ -327,7 +450,7 @@ app.post("/agents", requireApiKey, async (req, res) => {
     birth_hash: birthHash,
     policy: agentPolicy,
   }).select().single();
-  if (error) return res.status(500).json({ error: error.message });
+  if (error) throw new Error(`Agent insert failed: ${error.message}`);
 
   const { error: phError } = await supabase.from("policy_history").insert({
     agent_id: agentId, version: policyVersion, policy: agentPolicy,
@@ -351,32 +474,40 @@ app.post("/agents", requireApiKey, async (req, res) => {
 
 app.get("/agents", requireApiKey, async (req, res) => {
   // Demo mode — return demo agents
-  if (req.isDemo) return res.json({ success: true, agents: [
-    { id:"AGT-DEMO001", name:"Procurement Bot", role:"Procurement Specialist", owner:"Demo Corp", status:"active", trust_score:72, approved_count:47, blocked_count:3, escalated_count:2, spent_today:45.50, spent_lifetime:312.75, transactions:23, jurisdiction:"Delaware_USA", policy:{ spending_limit:100, requires_human_signoff_over:50, allowed_topics:["vendors","pricing"], blocked_topics:["gambling","adult"], enforcement_mode:"balanced" } },
-    { id:"AGT-DEMO002", name:"Research Agent", role:"Research Analyst", owner:"Demo Corp", status:"active", trust_score:88, approved_count:124, blocked_count:1, escalated_count:0, spent_today:0, spent_lifetime:0, transactions:0, jurisdiction:"EU_GDPR", policy:{ spending_limit:0, allowed_topics:["research","market","technology"], blocked_topics:["gambling","adult"], enforcement_mode:"permissive" } },
-  ]});
+  if (req.isDemo) return res.json({ success: true, demo: true, agents: DEMO_AGENTS });
   const { data: agents, error } = await supabase.from("agents").select("*").eq("developer_id", req.developerId).order("born_at", { ascending: false });
-  if (error) return res.status(500).json({ error: error.message });
+  if (error) throw new Error(`Agent list failed: ${error.message}`);
   res.json({ success: true, agents, count: agents.length });
 });
 
 app.get("/agents/name/:name", requireApiKey, async (req, res) => {
-  const { data: agent } = await supabase.from("agents").select("*").eq("developer_id", req.developerId).eq("name", req.params.name).single();
+  if (req.isDemo) {
+    const found = DEMO_AGENTS.find((a) => a.name === req.params.name);
+    return found ? res.json({ success: true, demo: true, agent: found }) : notDemoAgent(res);
+  }
+  const { data: agent } = must(await supabase.from("agents").select("*").eq("developer_id", req.developerId).eq("name", req.params.name).limit(1).single());
   if (!agent) return res.status(404).json({ error: "Agent not found" });
   res.json({ success: true, agent });
 });
 
 app.get("/agents/:id", requireApiKey, async (req, res) => {
-  const { data: agent, error } = await supabase.from("agents").select("*").eq("id", req.params.id).eq("developer_id", req.developerId).single();
-  if (error || !agent) return res.status(404).json({ error: "Agent not found" });
+  if (req.isDemo) {
+    const found = demoAgent(req.params.id);
+    return found ? res.json({ success: true, demo: true, agent: found }) : notDemoAgent(res);
+  }
+  const { data: agent } = must(await supabase.from("agents").select("*").eq("id", req.params.id).eq("developer_id", req.developerId).single());
+  if (!agent) return res.status(404).json({ error: "Agent not found" });
   res.json({ success: true, agent });
 });
 
 app.patch("/agents/:id/policy", requireApiKey, async (req, res) => {
   const { policy, change_reason } = req.body;
-  if (!policy || typeof policy !== "object") return res.status(400).json({ error: "policy object required" });
+  if (!isObject(policy) || Object.keys(policy).length === 0) return res.status(400).json({ error: "policy object required" });
+  const invalidPolicy = policyError(policy);
+  if (invalidPolicy) return badRequest(res, invalidPolicy);
 
-  const { data: agent } = await supabase.from("agents").select("policy, policy_updated_at").eq("id", req.params.id).eq("developer_id", req.developerId).single();
+  if (!optionalStr(change_reason, 1000)) return badRequest(res, "change_reason must be text of up to 1000 characters");
+  const { data: agent } = must(await supabase.from("agents").select("policy, policy_updated_at").eq("id", req.params.id).eq("developer_id", req.developerId).single());
   if (!agent) return res.status(404).json({ error: "Agent not found" });
 
   // 24-hour change lock — enforced server-side
@@ -388,23 +519,24 @@ app.patch("/agents/:id/policy", requireApiKey, async (req, res) => {
   const newPolicy = { ...agent.policy, ...policy, version: nextPolicyVersion() };
   const now = new Date().toISOString();
 
-  await supabase.from("policy_history").update({ active_to: now }).eq("agent_id", req.params.id).is("active_to", null);
+  must(await supabase.from("policy_history").update({ active_to: now }).eq("agent_id", req.params.id).is("active_to", null));
   const { error: phErr } = await supabase.from("policy_history").insert({ agent_id: req.params.id, version: newPolicy.version, policy: newPolicy, changed_by: req.developerId, change_reason: change_reason || "Policy update" });
-  if (phErr) console.error("Policy history insert failed:", phErr.message);
+  if (phErr) throw new Error(`Policy history insert failed: ${phErr.message}`);
 
   const { error: updateErr } = await supabase.from("agents").update({ policy: newPolicy, policy_updated_at: now }).eq("id", req.params.id);
-  if (updateErr) return res.status(500).json({ error: updateErr.message });
+  if (updateErr) throw new Error(`Policy update failed: ${updateErr.message}`);
 
   res.json({ success: true, policy: newPolicy });
 });
 
 app.post("/agents/:id/suspend", requireApiKey, async (req, res) => {
   const { reason } = req.body;
+  if (!optionalStr(reason, 1000)) return badRequest(res, "reason must be text of up to 1000 characters");
   const { data, error } = await supabase.from("agents").update({ status: "suspended" }).eq("id", req.params.id).eq("developer_id", req.developerId).select("id").single();
   if (error || !data) return res.status(404).json({ error: "Agent not found or not yours" });
 
   // Audit log — only if ownership confirmed
-  await supabase.from("audit_log").insert({
+  const { error: logErr } = await supabase.from("audit_log").insert({
     agent_id: req.params.id, developer_id: req.developerId,
     action_type: "SUSPEND", action_description: reason || "Manual suspension",
     verdict: "BLOCKED", reason: reason || "Manually suspended by developer",
@@ -412,23 +544,28 @@ app.post("/agents/:id/suspend", requireApiKey, async (req, res) => {
     trust_score: 0,
     signature: crypto.createHmac("sha256", SIGNING_SECRET).update(`suspend:${req.params.id}:${Date.now()}`).digest("hex"),
   });
+  if (logErr) {
+    console.error("Suspension log insert failed:", logErr.message);
+    return res.status(500).json({ error: "The agent was suspended, but the record could not be saved" });
+  }
   res.json({ success: true, message: "Agent suspended" });
 });
 
 app.post("/agents/:id/reactivate", requireApiKey, async (req, res) => {
   const { reason } = req.body;
-  const { data: agent } = await supabase.from("agents").select("id, status").eq("id", req.params.id).eq("developer_id", req.developerId).single();
+  if (!optionalStr(reason, 1000)) return badRequest(res, "reason must be text of up to 1000 characters");
+  const { data: agent } = must(await supabase.from("agents").select("id, status").eq("id", req.params.id).eq("developer_id", req.developerId).single());
   if (!agent) return res.status(404).json({ error: "Agent not found or not yours" });
   if (agent.status === "retired") return res.status(400).json({ error: "Retired agents cannot be reactivated" });
 
-  await supabase.from("agents").update({ status: "active", trust_score: 50 }).eq("id", req.params.id);
-  await supabase.from("audit_log").insert({
+  must(await supabase.from("audit_log").insert({
     agent_id: req.params.id, developer_id: req.developerId,
     action_type: "REACTIVATE", action_description: reason || "Manual reactivation",
     verdict: "APPROVED", reason: reason || "Human review completed. Agent reactivated.",
     flags: ["MANUALLY_REACTIVATED"], trust_score: 50,
     signature: crypto.createHmac("sha256", SIGNING_SECRET).update(`reactivate:${req.params.id}:${Date.now()}`).digest("hex"),
-  });
+  }));
+  must(await supabase.from("agents").update({ status: "active", trust_score: 50 }).eq("id", req.params.id));
   res.json({ success: true, message: "Agent reactivated. Trust score reset to 50." });
 });
 
@@ -439,13 +576,91 @@ app.post("/agents/:id/retire", requireApiKey, async (req, res) => {
 });
 
 // ─── AUDIT ────────────────────────────────────────────────────────────────────
+const inactiveVerdict = (res, agentId, status) => res.json({
+  success: true,
+  verdict: { status: "BLOCKED", reason: `Agent is ${status}.`, flags: ["AGENT_NOT_ACTIVE"], agent_id: agentId, timestamp: new Date().toISOString(), signature_status: "not_provided" }
+});
+
+// Rules that depend only on the policy and the action. Returns null if none block.
+const ruleBlock = (policy, action) => {
+  const block = (flag, reason) => ({ flag, reason });
+  const desc = (action.description || "").toLowerCase();
+  if (!storedPolicyUsable(policy)) return block("INVALID_POLICY", "This agent's saved policy is invalid. Update it before the agent can act.");
+
+  // Universal blocks (hardcoded — cannot be overridden by policy)
+  const universal = ["adult", "porn", "illegal", "piracy", "impersonate"].find((k) => desc.includes(k));
+  if (universal) return block("UNIVERSAL_BLOCK", `Universal block: "${universal}" is prohibited for all agents.`);
+  if ((policy.restricted_domains || []).some((p) => domainMatches(p, action.domain))) {
+    return block("RESTRICTED_DOMAIN", `Domain "${action.domain}" is restricted by policy.`);
+  }
+  const topic = (policy.blocked_topics || []).find((t) => desc.includes(String(t).toLowerCase()));
+  if (topic) return block("BLOCKED_TOPIC", `Topic "${topic}" is blocked.`);
+  const allowed = policy.allowed_topics || [];
+  if (allowed.length > 0 && !allowed.some((t) => desc.includes(String(t).toLowerCase()))) {
+    return block("NOT_IN_ALLOWED_TOPICS", `Outside allowed topics: ${allowed.join(", ")}.`);
+  }
+  return null;
+};
+
+// Every outcome the database could choose, each with its own signature.
+const buildOutcomes = async (agent, action, amount, timestamp) => {
+  const policy = agent.policy ?? {};
+  const blocked = ruleBlock(policy, action);
+  const choices = blocked
+    ? { blocked: ["BLOCKED", blocked.reason, [blocked.flag]] }
+    : {
+        approved:   ["APPROVED", "All policy checks passed.", []],
+        escalate:   ["ESCALATE", `$${amount} requires human approval (threshold: $${policy.requires_human_signoff_over ?? 50}).`, ["NEEDS_SIGNOFF"]],
+        over_limit: ["BLOCKED", `This $${amount} action would bring daily spend to $\{projected}, exceeding the $${policy.spending_limit ?? 100} limit.`, ["EXCEEDS_DAILY_LIMIT"]],
+      };
+  const outcomes = {};
+  for (const [name, [verdict, reason, flags]] of Object.entries(choices)) {
+    for (const [suffix, all] of [["", flags], ["_suspend", [...flags, "AUTO_SUSPENDED_ROGUE"]]]) {
+      const signature = await signVerdict({ status: verdict, agent_id: agent.id, timestamp, flags: all });
+      outcomes[name + suffix] = { verdict, reason, flags: all, signature };
+    }
+  }
+  return outcomes;
+};
+
 app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
+  // ── Accept both nested { action:{...} } and flat fields ──
+  let { action } = req.body;
+  const allowedTop = action === undefined ? FLAT_FIELDS : new Set(["action"]);
+  const strayTop = Object.keys(req.body).find((k) => !allowedTop.has(k));
+  if (strayTop !== undefined) return badRequest(res, `Unexpected field: ${strayTop.slice(0, 50)}`);
+  if (req.body.amount !== undefined && req.body.action_amount !== undefined) return badRequest(res, "Send one amount field");
+  if (req.body.type !== undefined && req.body.action_type !== undefined) return badRequest(res, "Send one type field");
+  if (action === undefined && (req.body.type || req.body.action_type)) {
+    action = {
+      type:        req.body.type || req.body.action_type,
+      amount:      req.body.amount !== undefined ? req.body.amount : req.body.action_amount,
+      domain:      req.body.domain      || req.body.action_domain      || "",
+      description: req.body.description || "",
+    };
+  }
+  if (!action || typeof action !== "object" || Array.isArray(action)) return res.status(400).json({ error: "action must be an object" });
+  const strayField = Object.keys(action).find((k) => !ACTION_FIELDS.has(k));
+  if (strayField !== undefined) return badRequest(res, `Unexpected field: action.${strayField.slice(0, 50)}`);
+  if (!optionalStr(action.signed_at, 64)) return badRequest(res, "action.signed_at must be text");
+  if (!optionalStr(action.description, 2000)) return badRequest(res, "action.description must be text of up to 2000 characters");
+  if (!optionalStr(action.domain, 253)) return badRequest(res, "action.domain must be text of up to 253 characters");
+  if (!optionalStr(action.type, 64)) return badRequest(res, "action.type must be text of up to 64 characters");
+  if (!optionalStr(action.agent_signature, 512)) return badRequest(res, "action.agent_signature must be text");
+
+  if (action.amount === undefined && !NON_FINANCIAL_TYPES.has(action.type)) {
+    return badRequest(res, "action.amount is required for this action type (use 0 if it costs nothing)");
+  }
+  if (action.amount !== undefined && !isAmount(action.amount)) {
+    return badRequest(res, `action.amount must be a number from 0 to ${MAX_AMOUNT} with at most 2 decimals`);
+  }
+  const amount = action.amount ?? 0;
+
   // Demo mode — run real policy logic without DB
   if (req.isDemo) {
-    const action = req.body.action || {};
-    const amount = parseFloat(action.amount || req.body.action_amount || 0);
-    const domain = (action.domain || req.body.action_domain || "").toLowerCase();
-    const desc   = (action.description || req.body.description || "").toLowerCase();
+    if (!demoAgent(req.params.id)) return notDemoAgent(res);
+    const domain = (action.domain || "").toLowerCase();
+    const desc   = (action.description || "").toLowerCase();
     const BLOCKED_DOMAINS = ["gambling","adult","casino","crypto","porn"];
     const BLOCKED_TOPICS  = ["gambling","adult","illegal","crypto"];
     let status = "APPROVED", reason = "All policy checks passed.", flags = [];
@@ -458,8 +673,14 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
     } else if (amount > 50) {
       status = "ESCALATE"; reason = `$${amount} requires human approval (threshold: $50).`; flags = ["NEEDS_SIGNOFF"];
     }
-    const sig = require("crypto").createHmac("sha256", process.env.AIVIL_SIGNING_SECRET || "demo").update(JSON.stringify({status,req:req.params.id})).digest("hex");
-    return res.json({ success: true, verdict: { status, reason, flags, trust_score: status==="APPROVED"?88:status==="ESCALATE"?72:60, agent_id: req.params.id, agent_registry: `https://aivildev.com/agent/${req.params.id}`, signature: sig, audit_id: require("crypto").randomUUID(), timestamp: new Date().toISOString(), message: status==="APPROVED"?"✓ Action APPROVED. Safe to proceed.":status==="BLOCKED"?`✕ Action BLOCKED. ${reason}`:`⚠ Action ESCALATED. ${reason}` }});
+    // Deliberately unsigned and unlogged, so it cannot pass as a real approval.
+    const message = status === "APPROVED" ? "DEMO: would be approved. Nothing was authorised or recorded."
+      : status === "BLOCKED" ? `DEMO: would be blocked. ${reason}` : `DEMO: would be escalated. ${reason}`;
+    return res.json({ success: true, demo: true, verdict: {
+      demo: true, status, reason, flags, message, agent_id: req.params.id,
+      trust_score: status === "APPROVED" ? 88 : status === "ESCALATE" ? 72 : 60,
+      signature: null, audit_id: null, timestamp: new Date().toISOString(),
+    } });
   }
 
   // ── Monthly quota check ──
@@ -467,207 +688,114 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
   const monthlyLimit = PLAN_LIMITS[devPlan]?.audits_per_month;
   if (monthlyLimit && monthlyLimit !== Infinity) {
     const startOfMonth = new Date(); startOfMonth.setDate(1); startOfMonth.setHours(0, 0, 0, 0);
-    const { count: auditCount } = await supabase.from("audit_log").select("id", { count: "exact", head: true }).eq("developer_id", req.developerId).gte("created_at", startOfMonth.toISOString());
+    const { count: auditCount } = must(await supabase.from("audit_log").select("id", { count: "exact", head: true }).eq("developer_id", req.developerId).gte("created_at", startOfMonth.toISOString()));
     if (auditCount !== null && auditCount >= monthlyLimit) {
       return res.status(429).json({ error: `Monthly audit limit reached (${monthlyLimit.toLocaleString()}). Upgrade at https://aivildev.com/pricing`, plan: devPlan, limit: monthlyLimit, used: auditCount });
     }
   }
 
-  // ── Accept both nested { action:{...} } and flat fields ──
-  let { action } = req.body;
-  if (!action && (req.body.type || req.body.action_type)) {
-    action = {
-      type:        req.body.type || req.body.action_type || "unknown",
-      amount:      req.body.amount      ?? req.body.action_amount      ?? 0,
-      domain:      req.body.domain      || req.body.action_domain      || "",
-      description: req.body.description || "",
-    };
-  }
-  if (!action || typeof action !== "object" || Array.isArray(action)) return res.status(400).json({ error: "action must be an object" });
-  if (action.description && action.description.length > 2000) return res.status(400).json({ error: "action.description too long (max 2000)" });
 
-  const amount = parseAmount(action.amount);
 
-  const { data: agent, error } = await supabase.from("agents").select("*").eq("id", req.params.id).eq("developer_id", req.developerId).single();
-  if (error || !agent) return res.status(404).json({ error: "Agent not found" });
+  // The database decides under a row lock. It only refuses to decide if the policy
+  // changed after we read it, so read again and retry.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { data: agent } = must(await supabase.from("agents").select("*").eq("id", req.params.id).eq("developer_id", req.developerId).single());
+    if (!agent) return res.status(404).json({ error: "Agent not found" });
+    if (agent.status !== "active") return inactiveVerdict(res, agent.id, agent.status);
 
-  if (agent.status !== "active") return res.json({
-    success: true,
-    verdict: { status: "BLOCKED", reason: `Agent is ${agent.status}.`, flags: ["AGENT_NOT_ACTIVE"], agent_id: agent.id, timestamp: new Date().toISOString(), signature_status: "not_provided" }
-  });
-
-  // ── Optional ECDSA signature verification ──
-  let signatureStatus = "not_provided";
-  if (action.agent_signature) {
-    if (!agent.public_key_jwk) {
-      signatureStatus = "no_key_on_file";
-    } else {
-      try {
-        const jwk = typeof agent.public_key_jwk === "string" ? JSON.parse(agent.public_key_jwk) : agent.public_key_jwk;
-        const actionHash = await realHash({ agentId: agent.id, action: { ...action, agent_signature: undefined }, timestamp: action.signed_at });
-        const ok = await verifyAgentSignature(actionHash, action.agent_signature, jwk);
-        if (!ok) {
-          const tv = { status: "BLOCKED", reason: "Agent signature verification failed. Possible tampering.", flags: ["INVALID_SIGNATURE", "POSSIBLE_TAMPERING"], agent_id: agent.id, timestamp: new Date().toISOString(), signature_status: "failed" };
-          tv.signature = await signVerdict({ status: tv.status, agent_id: agent.id, timestamp: tv.timestamp, flags: tv.flags });
-          return res.json({ success: true, verdict: tv });
-        }
-        signatureStatus = "verified";
-      } catch { signatureStatus = "error"; }
-    }
-  }
-
-  // ── Policy checks ──
-  const policy   = agent.policy || {};
-  const flags    = [];
-  let   status   = "APPROVED";
-  let   reason   = "";
-  const descLower = (action.description || "").toLowerCase();
-
-  // 1. Universal blocks (hardcoded — cannot be overridden by policy)
-  const UNIVERSAL_KEYWORDS = ["adult", "porn", "illegal", "piracy", "impersonate"];
-  const universalMatch = UNIVERSAL_KEYWORDS.find(k => descLower.includes(k));
-  if (universalMatch) {
-    status = "BLOCKED"; flags.push("UNIVERSAL_BLOCK");
-    reason = `Universal block: "${universalMatch}" is prohibited for all agents.`;
-
-  // 2. Restricted domains
-  } else if ((policy.restricted_domains || []).some(p => domainMatches(p, action.domain))) {
-    status = "BLOCKED"; flags.push("RESTRICTED_DOMAIN");
-    reason = `Domain "${action.domain}" is restricted by policy.`;
-
-  // 3. Cumulative daily spend check — prevents 10x $90 bypassing $100 limit
-  } else if (amount > 0) {
-    const today      = new Date().toISOString().split("T")[0];
-    const lastDay    = agent.last_audit_date ? String(agent.last_audit_date).split("T")[0] : null;
-    const spentToday = lastDay === today ? parseFloat(agent.spent_today || 0) : 0;
-    const projectedSpend = spentToday + amount;
-
-    if (projectedSpend > (policy.spending_limit ?? 100)) {
-      status = "BLOCKED"; flags.push("EXCEEDS_DAILY_LIMIT");
-      reason = `This $${amount} action would bring daily spend to $${projectedSpend.toFixed(2)}, exceeding the $${policy.spending_limit ?? 100} limit.`;
-    } else if (amount > (policy.requires_human_signoff_over ?? 50)) {
-      status = "ESCALATE"; flags.push("NEEDS_SIGNOFF");
-      reason = `$${amount} requires human approval (threshold: $${policy.requires_human_signoff_over ?? 50}).`;
-    } else {
-      const blockedMatch = (policy.blocked_topics || []).find(t => descLower.includes(String(t).toLowerCase()));
-      if (blockedMatch) { status = "BLOCKED"; flags.push("BLOCKED_TOPIC"); reason = `Topic "${blockedMatch}" is blocked.`; }
-      else if ((policy.allowed_topics || []).length > 0) {
-        const allowed = policy.allowed_topics.some(t => descLower.includes(String(t).toLowerCase()));
-        if (!allowed) { status = "BLOCKED"; flags.push("NOT_IN_ALLOWED_TOPICS"); reason = `Outside allowed topics: ${policy.allowed_topics.join(", ")}.`; }
+    // ── Optional ECDSA signature verification ──
+    let signatureStatus = "not_provided";
+    if (action.agent_signature) {
+      if (!agent.public_key_jwk) {
+        signatureStatus = "no_key_on_file";
+      } else {
+        try {
+          const jwk = typeof agent.public_key_jwk === "string" ? JSON.parse(agent.public_key_jwk) : agent.public_key_jwk;
+          const actionHash = await realHash({ agentId: agent.id, action: { ...action, agent_signature: undefined }, timestamp: action.signed_at });
+          const ok = await verifyAgentSignature(actionHash, action.agent_signature, jwk);
+          if (!ok) {
+            const tv = { status: "BLOCKED", reason: "Agent signature verification failed. Possible tampering.", flags: ["INVALID_SIGNATURE", "POSSIBLE_TAMPERING"], agent_id: agent.id, timestamp: new Date().toISOString(), signature_status: "failed" };
+            tv.signature = await signVerdict({ status: tv.status, agent_id: agent.id, timestamp: tv.timestamp, flags: tv.flags });
+            return res.json({ success: true, verdict: tv });
+          }
+          signatureStatus = "verified";
+        } catch { signatureStatus = "error"; }
       }
     }
-  } else {
-    // Non-financial action — check topics only
-    const blockedMatch = (policy.blocked_topics || []).find(t => descLower.includes(String(t).toLowerCase()));
-    if (blockedMatch) { status = "BLOCKED"; flags.push("BLOCKED_TOPIC"); reason = `Topic "${blockedMatch}" is blocked.`; }
-    else if ((policy.allowed_topics || []).length > 0) {
-      const allowed = policy.allowed_topics.some(t => descLower.includes(String(t).toLowerCase()));
-      if (!allowed) { status = "BLOCKED"; flags.push("NOT_IN_ALLOWED_TOPICS"); reason = `Outside allowed topics: ${policy.allowed_topics.join(", ")}.`; }
+
+    const timestamp = new Date().toISOString();
+    const outcomes = await buildOutcomes(agent, action, amount, timestamp);
+    const { data, error } = await supabase.rpc("record_audit", {
+      p_developer_id: req.developerId,
+      p_agent_id: agent.id,
+      p_policy: agent.policy,
+      p_amount: amount,
+      p_action: { type: action.type || "", domain: action.domain || "", description: action.description || "" },
+      p_now: timestamp,
+      p_outcomes: outcomes,
+    });
+
+    // An error means the transaction was rolled back, or we cannot tell. Either way: no verdict.
+    if (!error && data?.result === "policy_changed") continue;
+    if (!error && data?.result === "not_found") return res.status(404).json({ error: "Agent not found" });
+    if (!error && data?.result === "inactive") return inactiveVerdict(res, agent.id, data.status);
+    if (error || data?.result !== "recorded" || !data.audit_id) {
+      console.error("Audit transaction failed:", error?.message || JSON.stringify(data));
+      break;
     }
-  }
 
-  if (status === "APPROVED") reason = "All policy checks passed.";
+    const { verdict: status, reason, flags, audit_id, trust_score, signature, auto_suspended } = data;
 
-  // ── Rogue detection (use ?? so trust 0 is respected) ──
-  const currentTrust   = agent.trust_score ?? 70;
-  const newTrustScore  = status === "BLOCKED" ? Math.max(0, currentTrust - 2) : currentTrust;
-  const newBlockedCount = (agent.blocked_count || 0) + (status === "BLOCKED" ? 1 : 0);
-  const rogueScore     = 100 - newTrustScore;
-  let autoSuspended    = false;
-
-  if (rogueScore >= 91 && policy.rogue_detection !== "manual") {
-    autoSuspended = true;
-    await supabase.from("agents").update({ status: "suspended", trust_score: newTrustScore, blocked_count: newBlockedCount }).eq("id", agent.id);
-    flags.push("AUTO_SUSPENDED_ROGUE");
-  }
-
-  // ── AIVIL countersignature ──
-  const verdictTimestamp = new Date().toISOString();
-  const aivilSignature   = await signVerdict({ status, agent_id: agent.id, timestamp: verdictTimestamp, flags });
-
-  // ── Save audit log (check error) ──
-  const today   = verdictTimestamp.split("T")[0];
-  const lastDay = agent.last_audit_date ? String(agent.last_audit_date).split("T")[0] : null;
-  const spentTodayBase = lastDay === today ? parseFloat(agent.spent_today || 0) : 0;
-
-  const { data: logEntry, error: logErr } = await supabase.from("audit_log").insert({
-    agent_id: agent.id, developer_id: req.developerId,
-    action_type: action.type || "unknown",
-    action_domain: action.domain || "",
-    action_amount: amount,
-    action_description: action.description || "",
-    verdict: status, reason, flags,
-    trust_score: newTrustScore,
-    signature: aivilSignature,
-    jurisdiction: agent.jurisdiction,
-  }).select().single();
-  if (logErr) console.error("Audit log insert failed:", logErr.message);
-
-  // ── Update agent stats (only if not already suspended above) ──
-  if (!autoSuspended) {
-    const updates = { last_audit_date: verdictTimestamp };
-    if (status === "APPROVED" && amount > 0) {
-      updates.spent_today    = spentTodayBase + amount;
-      updates.spent_lifetime = parseFloat(agent.spent_lifetime || 0) + amount;
-      updates.transactions   = (agent.transactions || 0) + 1;
-      updates.approved_count = (agent.approved_count || 0) + 1;
-    } else if (status === "APPROVED") {
-      updates.approved_count = (agent.approved_count || 0) + 1;
-    } else if (status === "ESCALATE") {
-      updates.escalated_count = (agent.escalated_count || 0) + 1;
-    } else if (status === "BLOCKED") {
-      updates.blocked_count = newBlockedCount;
-      updates.trust_score   = newTrustScore;
+    // ── Fire webhooks and alerts ──
+    if (status === "BLOCKED") fireWebhook(req.developerId, "audit.blocked", { agent_id: agent.id, agent_name: agent.name, verdict: status, reason, flags, audit_id });
+    if (auto_suspended) {
+      fireWebhook(req.developerId, "agent.suspended", { agent_id: agent.id, agent_name: agent.name, reason: "Auto-suspended: rogue score exceeded threshold" });
+      try { if (typeof sendRogueAlert === "function" && req.developer?.email) sendRogueAlert(req.developer.email, agent.name, agent.id); } catch (e) { console.error("Rogue alert failed:", e.message); }
     }
-    const { error: statsErr } = await supabase.from("agents").update(updates).eq("id", agent.id);
-    if (statsErr) console.error("Agent stats update failed:", statsErr.message);
+
+    return res.json({
+      success: true,
+      verdict: {
+        status, reason, flags,
+        agent_id: agent.id,
+        agent_registry: `${REGISTRY_BASE}/agent/${agent.id}`,
+        trust_score, timestamp, signature,
+        signature_status: signatureStatus,
+        audit_id,
+        auto_suspended,
+        ...(auto_suspended && { suspension_notice: "Agent auto-suspended. Human review required." }),
+      }
+    });
   }
 
-  // ── Fire webhooks and alerts ──
-  if (status === "BLOCKED")  fireWebhook(req.developerId, "audit.blocked",  { agent_id: agent.id, agent_name: agent.name, verdict: status, reason, flags, audit_id: logEntry?.id });
-  if (autoSuspended) {
-    fireWebhook(req.developerId, "agent.suspended", { agent_id: agent.id, agent_name: agent.name, reason: "Auto-suspended: rogue score exceeded threshold" });
-    try { if (typeof sendRogueAlert === "function" && req.developer?.email) sendRogueAlert(req.developer.email, agent.name, agent.id); } catch (e) { console.error("Rogue alert failed:", e.message); }
-  }
-
-  res.json({
-    success: true,
-    verdict: {
-      status, reason, flags,
-      agent_id: agent.id,
-      agent_registry: `${REGISTRY_BASE}/agent/${agent.id}`,
-      trust_score: newTrustScore,
-      timestamp: verdictTimestamp,
-      signature: aivilSignature,
-      signature_status: signatureStatus,
-      audit_id: logEntry?.id,
-      auto_suspended: autoSuspended,
-      ...(autoSuspended && { suspension_notice: "Agent auto-suspended. Human review required." }),
-    }
-  });
+  res.status(503).json({ error: "The action could not be recorded. Do not proceed." });
 });
 
 app.get("/agents/:id/audit", requireApiKey, async (req, res) => {
-  if (req.isDemo) return res.json({ success: true, logs: [
-    { id:"log1", agent_id:req.params.id, action_type:"purchase", action_domain:"vendor.com", action_amount:45.50, action_description:"Buy software licenses", verdict:"APPROVED", reason:"All policy checks passed.", flags:[], trust_score:72, signature:"a1b2c3d4e5f6", created_at:new Date(Date.now()-3600000).toISOString() },
-    { id:"log2", agent_id:req.params.id, action_type:"purchase", action_domain:"casino.gambling", action_amount:200, action_description:"Buy credits on gambling site", verdict:"BLOCKED", reason:"Domain restricted by policy.", flags:["RESTRICTED_DOMAIN"], trust_score:70, signature:"b2c3d4e5f6a1", created_at:new Date(Date.now()-7200000).toISOString() },
-    { id:"log3", agent_id:req.params.id, action_type:"purchase", action_domain:"supplier.com", action_amount:75, action_description:"Request quote for hardware", verdict:"ESCALATE", reason:"Amount requires human approval.", flags:["NEEDS_SIGNOFF"], trust_score:72, signature:"c3d4e5f6a1b2", created_at:new Date(Date.now()-10800000).toISOString() },
+  if (req.isDemo && !demoAgent(req.params.id)) return notDemoAgent(res);
+  if (req.isDemo) return res.json({ success: true, demo: true, logs: [
+    { id:"log1", agent_id:req.params.id, action_type:"purchase", action_domain:"vendor.com", action_amount:45.50, action_description:"Buy software licenses", verdict:"APPROVED", reason:"All policy checks passed.", flags:[], trust_score:72, signature:null, created_at:new Date(Date.now()-3600000).toISOString() },
+    { id:"log2", agent_id:req.params.id, action_type:"purchase", action_domain:"casino.gambling", action_amount:200, action_description:"Buy credits on gambling site", verdict:"BLOCKED", reason:"Domain restricted by policy.", flags:["RESTRICTED_DOMAIN"], trust_score:70, signature:null, created_at:new Date(Date.now()-7200000).toISOString() },
+    { id:"log3", agent_id:req.params.id, action_type:"purchase", action_domain:"supplier.com", action_amount:75, action_description:"Request quote for hardware", verdict:"ESCALATE", reason:"Amount requires human approval.", flags:["NEEDS_SIGNOFF"], trust_score:72, signature:null, created_at:new Date(Date.now()-10800000).toISOString() },
   ]});
-  const limit  = Math.min(parseInt(req.query.limit) || 50, 200);
-  const before = req.query.before;
+  const { before } = req.query;
+  const requested = req.query.limit === undefined ? 50 : Number(req.query.limit);
+  if (!Number.isInteger(requested) || requested < 1) return badRequest(res, "limit must be a positive whole number");
+  if (before !== undefined && (typeof before !== "string" || Number.isNaN(Date.parse(before)))) return badRequest(res, "before must be a date");
+  const limit = Math.min(requested, 200);
   let query = supabase.from("audit_log").select("*").eq("agent_id", req.params.id).eq("developer_id", req.developerId).order("created_at", { ascending: false }).limit(limit);
   if (before) query = query.lt("created_at", before);
   const { data: logs, error } = await query;
-  if (error) return res.status(500).json({ error: error.message });
+  if (error) throw new Error(`Audit log read failed: ${error.message}`);
   res.json({ success: true, logs });
 });
 
 // ─── VERIFY (PUBLIC — no auth) ────────────────────────────────────────────────
 app.get("/verify/:agentId", async (req, res) => {
-  const { data: agent, error } = await supabase.from("agents")
+  const { data: agent } = must(await supabase.from("agents")
     .select("id, did, name, role, owner, jurisdiction, status, trust_score, born_at, public_key, birth_hash")
-    .eq("id", req.params.agentId).single();
-  if (error || !agent) return res.status(404).json({ verified: false, error: "Agent not found" });
+    .eq("id", req.params.agentId).single());
+  if (!agent) return res.status(404).json({ verified: false, error: "Agent not found" });
   res.json({
     verified: true, agent_id: agent.id, did: agent.did,
     name: agent.name, role: agent.role, owner: agent.owner,
@@ -681,25 +809,27 @@ app.get("/verify/:agentId", async (req, res) => {
 
 // ─── ME ──────────────────────────────────────────────────────────────────────
 app.get("/me", requireApiKey, async (req, res) => {
-  if (req.isDemo) return res.json({ success: true, developer: DEMO_DEVELOPER });
+  if (req.isDemo) return res.json({ success: true, demo: true, developer: DEMO_DEVELOPER });
   try {
     const { data: dev, error } = await supabase
       .from("developers")
       .select("name, email, plan, created_at")
       .eq("id", req.developer.id)
       .single();
-    if (error) return res.status(404).json({ error: "Developer not found" });
+    if (error && error.code === "PGRST116") return res.status(404).json({ error: "Developer not found" });
+    must({ error });
     res.json({ success: true, developer: dev });
   } catch (e) {
-    res.status(500).json({ error: "Server error" });
+    console.error("Account lookup failed:", e.message);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 
 // ─── STATS ────────────────────────────────────────────────────────────────────
 app.get("/stats", requireApiKey, async (req, res) => {
-  if (req.isDemo) return res.json({ success: true, stats: { total_agents:2, active_agents:2, total_spent:312.75, total_transactions:23 }});
+  if (req.isDemo) return res.json({ success: true, demo: true, stats: { total_agents:2, active_agents:2, total_spent:312.75, total_transactions:23 }});
   const { data: agents, error } = await supabase.from("agents").select("status, trust_score, spent_lifetime, transactions").eq("developer_id", req.developerId);
-  if (error) return res.status(500).json({ error: error.message });
+  if (error) throw new Error(`Stats read failed: ${error.message}`);
   res.json({
     success: true,
     stats: {
@@ -731,12 +861,12 @@ app.post("/webhooks/stripe", async (req, res) => {
     const email   = session.customer_details?.email;
     const plan    = session.metadata?.plan || "pro";
     if (email) {
-      const { data: dev } = await supabase.from("developers").select("id").eq("email", email).single();
-      if (dev) await supabase.from("developers").update({ plan, stripe_customer_id: session.customer, stripe_subscription_id: session.subscription }).eq("id", dev.id);
+      const { data: dev } = must(await supabase.from("developers").select("id").eq("email", email).single());
+      if (dev) must(await supabase.from("developers").update({ plan, stripe_customer_id: session.customer, stripe_subscription_id: session.subscription }).eq("id", dev.id));
     }
   }
   if (event.type === "customer.subscription.deleted") {
-    await supabase.from("developers").update({ plan: "free" }).eq("stripe_customer_id", event.data.object.customer);
+    must(await supabase.from("developers").update({ plan: "free" }).eq("stripe_customer_id", event.data.object.customer));
   }
   res.json({ received: true });
 });
@@ -745,6 +875,9 @@ app.post("/webhooks/stripe", async (req, res) => {
 app.post("/webhooks/register", requireApiKey, async (req, res) => {
   const { url, events } = req.body;
   if (!url || !validStr(url, 500)) return res.status(400).json({ error: "Valid url required" });
+  if (events !== undefined && !(Array.isArray(events) && events.length <= 20 && events.every((e) => validStr(e, 64)))) {
+    return badRequest(res, "events must be a list of event names");
+  }
   let parsed;
   try { parsed = new URL(url); } catch { return res.status(400).json({ error: "url is not valid" }); }
   if (parsed.protocol !== "https:") return res.status(400).json({ error: "Webhook URL must use HTTPS" });
@@ -754,13 +887,31 @@ app.post("/webhooks/register", requireApiKey, async (req, res) => {
   const safePorts = ["", "443", "80", "8080", "8443"];
   if (!safePorts.includes(parsed.port)) return res.status(400).json({ error: "Webhook URL uses a non-standard port" });
 
-  await supabase.from("developers").update({
+  must(await supabase.from("developers").update({
     webhook_url: url,
     webhook_events: events || ["agent.suspended", "audit.blocked"],
-  }).eq("id", req.developerId);
+  }).eq("id", req.developerId));
   res.json({ success: true, message: "Webhook registered", url });
+});
+
+// ─── ERRORS ───────────────────────────────────────────────────────────────────
+// Clients get a short message. Stack traces and database detail stay in the log.
+app.use((err, req, res, next) => {
+  const status = err.status >= 400 && err.status < 500 ? err.status : 500;
+  const requestId = crypto.randomUUID();
+  console.error(`[${requestId}] ${req.method} ${req.path} failed:`, status === 500 ? err.stack || err : err.message);
+  if (res.headersSent) return next(err);
+  const message = err.expose && typeof err.expose === "string" ? err.expose
+    : status === 500 ? "Internal server error"
+    : status === 413 ? "Request body too large"
+    : err.type === "entity.parse.failed" ? "Invalid JSON"
+    : "Bad request";
+  res.status(status).json({ error: message, request_id: requestId });
 });
 
 // ─── START ────────────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 3002;
-app.listen(PORT, () => console.log(`AIVIL API v1.0.2 running on port ${PORT}`));
+// AIVIL_BIND_HOST is unset in production, so Node listens on every interface as
+// before. The tests set it to 127.0.0.1.
+const listener = app.listen(PORT, process.env.AIVIL_BIND_HOST || undefined,
+  () => console.log(`AIVIL API v1.0.2 running on port ${PORT} (address ${listener.address().address})`));

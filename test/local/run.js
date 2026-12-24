@@ -41,6 +41,7 @@ async function main() {
       SystemRoot: process.env.SystemRoot,
       NODE_PATH: path.join(__dirname, "node_modules"),
       PORT: String(PORT),
+      AIVIL_BIND_HOST: "127.0.0.1",
       SUPABASE_URL: supabase.url,
       SUPABASE_SERVICE_KEY: SERVICE_KEY,
       AIVIL_SIGNING_SECRET: "local-signing-secret",
@@ -131,6 +132,13 @@ async function main() {
     });
     await step("wrong API key is refused", async () => {
       assert.equal((await call("GET", "/agents", { key: "aivil_wrong" })).status, 401);
+    });
+    await step("changing the Authorization header does not dodge the login limit", async () => {
+      let status;
+      for (let i = 0; i < 12 && status !== 429; i++) {
+        ({ status } = await call("POST", "/auth/login", { key: `made-up-${i}`, body: { ...account, password: "wrong" } }));
+      }
+      assert.equal(status, 429);
     });
     await step("no database errors", async () => {
       assert.deepEqual(supabase.errors, []);

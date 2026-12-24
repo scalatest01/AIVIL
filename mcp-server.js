@@ -29,7 +29,7 @@ const TOOLS = [
         api_key:       { type: "string",  description: "Your AIVIL API key (starts with aivil_)" },
         agent_id:      { type: "string",  description: "Agent ID e.g. AGT-IEL8CMEM" },
         action_type:   { type: "string",  description: "Type of action e.g. purchase, send_email, api_call, transfer" },
-        action_amount: { type: "number",  description: "Dollar amount if financial. Use 0 if not financial." },
+        action_amount: { type: "number",  description: "Dollar amount. Required unless action_type is search, web_search, send_email or read. Use 0 if it costs nothing." },
         action_domain: { type: "string",  description: "Target domain or service e.g. openai.com, stripe.com" },
         description:   { type: "string",  description: "Plain English description of what the agent wants to do" },
       },
@@ -147,7 +147,8 @@ const executeTool = async (toolName, args) => {
         const result = await aivilCall("POST", `/agents/${args.agent_id}/audit`, {
   action: {
     type:        args.action_type,
-    amount:      args.action_amount || 0,
+    // Sent exactly as given. The API refuses a missing or bad amount.
+    amount:      args.action_amount,
     domain:      args.action_domain || "",
     description: args.description || "",
   }
@@ -160,6 +161,7 @@ const executeTool = async (toolName, args) => {
         const reason = v.reason || result.reason;
         const flags  = v.flags  || result.flags || [];
         return {
+          ...(v.demo && { demo: true }),
           verdict:        status,
           reason:         reason,
           flags:          flags,
@@ -167,7 +169,8 @@ const executeTool = async (toolName, args) => {
           agent_registry: v.agent_registry || ('https://aivildev.com/agent/' + args.agent_id),
           signature:      v.signature      || result.signature,
           audit_id:       v.audit_id       || result.audit_id,
-          message: status === 'APPROVED'
+          message: v.demo ? v.message
+            : status === 'APPROVED'
             ? '✓ Action approved. Proceed.'
             : status === 'BLOCKED'
             ? ('✕ Action BLOCKED. Do NOT proceed. Reason: ' + reason)
@@ -318,7 +321,8 @@ const executeTool = async (toolName, args) => {
         return { error: `Unknown tool: ${toolName}` };
     }
   } catch (err) {
-    return { error: err.message };
+    console.error(`Tool ${toolName} failed:`, err);
+    return { error: "The AIVIL request failed" };
   }
 };
 
@@ -369,8 +373,17 @@ app.post("/mcp", async (req, res) => {
     return res.json({ jsonrpc:"2.0", id, error:{ code:-32601, message:`Method not found: ${method}` } });
 
   } catch (err) {
-    return res.json({ jsonrpc:"2.0", id, error:{ code:-32603, message:err.message } });
+    console.error("MCP request failed:", err);
+    return res.json({ jsonrpc:"2.0", id, error:{ code:-32603, message:"Internal error" } });
   }
+});
+
+// Bad JSON and anything else unexpected: no stack traces in the response.
+app.use((err, req, res, next) => {
+  console.error("MCP request rejected:", err.message);
+  if (res.headersSent) return next(err);
+  const parse = err.type === "entity.parse.failed";
+  res.status(parse ? 400 : 500).json({ jsonrpc:"2.0", id:null, error:{ code: parse ? -32700 : -32603, message: parse ? "Parse error" : "Internal error" } });
 });
 
 // ─── HEALTH + INFO ────────────────────────────────────────────────────────────
@@ -385,7 +398,7 @@ app.get("/", (req, res) => {
   });
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, process.env.AIVIL_BIND_HOST || undefined, () => {
   console.log(`AIVIL MCP Server running on port ${PORT}`);
   console.log(`MCP endpoint: http://localhost:${PORT}/mcp`);
 });

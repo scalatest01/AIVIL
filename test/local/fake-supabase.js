@@ -14,7 +14,8 @@ const ident = (name) => {
 };
 
 async function start(serviceKey) {
-  const db = new PGlite();
+  // AIVIL_TEST_PG is set by real-postgres.js; otherwise use the in-memory PGlite.
+  const db = process.env.AIVIL_TEST_PG ? await require("./psql-db").create() : new PGlite();
   await db.exec(fs.readFileSync(path.join(__dirname, "..", "..", "schema.sql"), "utf8"));
 
   const { rows } = await db.query(
@@ -64,6 +65,13 @@ async function start(serviceKey) {
       values.push(jsonColumns.has(`${table}.${column}`) && v !== null ? JSON.stringify(v) : v);
       return `$${values.length}`;
     };
+
+    if (url.pathname.startsWith("/rest/v1/rpc/")) {
+      const names = Object.keys(body);
+      const args = names.map((n) => body[n] !== null && typeof body[n] === "object" ? JSON.stringify(body[n]) : body[n]);
+      const sql = `select public.${ident(table)}(${names.map((n, i) => `${ident(n)} => $${i + 1}`)}) as r`;
+      return { status: 200, data: (await run(sql, args))[0].r };
+    }
 
     if (req.method === "HEAD") {
       const clause = where(params, values);
@@ -115,10 +123,29 @@ async function start(serviceKey) {
         expires_in: 3600, user: { id: user.id, email: user.email },
       } };
     }
+    // What the harness asks before it writes anything.
+    if (req.method === "GET" && url.pathname === "/auth/v1/settings") return { status: 200, data: {} };
+    if (req.method === "GET" && url.pathname === "/auth/v1/admin/users") {
+      return req.headers.authorization === `Bearer ${serviceKey}`
+        ? { status: 200, data: { users: [] } } : { status: 401, data: { msg: "not the service role" } };
+    }
+    const byToken = () => [...users.values()].find((u) => req.headers.authorization === `Bearer user-token-${u.id}`);
+    if (req.method === "GET" && url.pathname === "/auth/v1/user") {
+      const user = byToken();
+      return user ? { status: 200, data: { id: user.id, email: user.email } } : { status: 403, data: { msg: "invalid token" } };
+    }
+    if (req.method === "PUT" && url.pathname.startsWith("/auth/v1/admin/users/")) {
+      const user = [...users.values()].find((u) => url.pathname.endsWith(u.id));
+      if (!user) return { status: 404, data: { msg: "User not found" } };
+      user.password = body.password;
+      return { status: 200, data: { id: user.id, email: user.email } };
+    }
     return { status: 404, data: { msg: `Not in the stand-in: ${req.method} ${url.pathname}` } };
   }
 
   const errors = [];
+  // Tests add "METHOD table" here to make that database call fail.
+  const fail = new Set();
   const server = http.createServer((req, res) => {
     let raw = "";
     req.on("data", (chunk) => (raw += chunk));
@@ -130,8 +157,10 @@ async function start(serviceKey) {
         if (url.pathname.startsWith("/auth/")) out = auth(req, url, body);
         // Like row level security with no policies: only the service key gets in.
         else if (req.headers.authorization !== `Bearer ${serviceKey}`) {
-          out = { status: 401, data: { message: "permission denied: not the service role" } };
+          out = { status: 401, data: { code: "42501", message: "permission denied: not the service role" } };
           errors.push(out.data.message);
+        } else if (fail.has(`${req.method} ${url.pathname.split("/").pop()}`)) {
+          out = { status: 500, data: { code: "XX000", message: "INTERNAL-DB-DETAIL relation secrets at 10.0.0.5" } };
         } else {
           out = await rest(req, url, body);
           // .single() asks for exactly one object.
@@ -151,7 +180,7 @@ async function start(serviceKey) {
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 
-  return { url: `http://127.0.0.1:${server.address().port}`, db, errors, close: () => server.close() };
+  return { url: `http://127.0.0.1:${server.address().port}`, db, errors, fail, close: () => server.close() };
 }
 
 module.exports = { start };

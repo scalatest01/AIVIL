@@ -2,7 +2,8 @@
   "name": "aivil-local-test",
   "private": true,
   "scripts": {
-    "test": "node run.js"
+    "test": "node run.js && node phase1.js",
+    "test:postgres": "node real-postgres.js"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.0",
