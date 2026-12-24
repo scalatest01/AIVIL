@@ -24,6 +24,11 @@ async function start(serviceKey) {
   const jsonColumns = new Set(rows.map((r) => `${r.table_name}.${r.column_name}`));
   const users = new Map(); // email -> { id, email, password }
   const expired = new Set(); // ids of users whose session has run out
+  // Shaped like Supabase's access token: "amr" says how the session was opened.
+  // The signature is not real; the stand-in checks nothing but the user id.
+  const accessToken = (id, method = "password", ageSeconds = 0) => `stand-in.${Buffer.from(JSON.stringify({
+    sub: id, amr: [{ method, timestamp: Math.floor(Date.now() / 1000) - ageSeconds }],
+  })).toString("base64url")}.unsigned`;
 
   // Turns PostgREST filters (col=eq.value) into a WHERE clause.
   function where(params, values) {
@@ -120,7 +125,7 @@ async function start(serviceKey) {
         return { status: 400, data: { error: "invalid_grant", error_description: "Invalid login credentials" } };
       }
       return { status: 200, data: {
-        access_token: `user-token-${user.id}`, refresh_token: "unused", token_type: "bearer",
+        access_token: accessToken(user.id), refresh_token: "unused", token_type: "bearer",
         expires_in: 3600, user: { id: user.id, email: user.email },
       } };
     }
@@ -130,7 +135,11 @@ async function start(serviceKey) {
       return req.headers.authorization === `Bearer ${serviceKey}`
         ? { status: 200, data: { users: [] } } : { status: 401, data: { msg: "not the service role" } };
     }
-    const byToken = () => [...users.values()].find((u) => !expired.has(u.id) && req.headers.authorization === `Bearer user-token-${u.id}`);
+    const byToken = () => {
+      const payload = (req.headers.authorization || "").match(/^Bearer stand-in\.([\w-]+)\.unsigned$/)?.[1];
+      const id = payload && JSON.parse(Buffer.from(payload, "base64url")).sub;
+      return [...users.values()].find((u) => u.id === id && !expired.has(u.id));
+    };
     if (req.method === "POST" && url.pathname === "/auth/v1/logout") return { status: 204 };
     if (req.method === "GET" && url.pathname === "/auth/v1/user") {
       const user = byToken();
@@ -185,7 +194,7 @@ async function start(serviceKey) {
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 
-  return { url: `http://127.0.0.1:${server.address().port}`, db, errors, fail, expired, close: () => server.close() };
+  return { url: `http://127.0.0.1:${server.address().port}`, db, errors, fail, expired, accessToken, close: () => server.close() };
 }
 
 module.exports = { start };

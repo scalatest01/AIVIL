@@ -185,13 +185,13 @@ const executeTool = async (toolName, args) => {
           owner:   args.owner,
           purpose: args.purpose || "",
           policy: {
-            spending_limit:               args.spending_limit || 100,
+            spending_limit:               args.spending_limit ?? 100,
             blocked_topics:               args.blocked_topics || [],
             allowed_topics:               args.allowed_topics || [],
             enforcement_mode:             "balanced",
             rogue_detection:              "automatic",
             max_requests_per_hour:        200,
-            requires_human_signoff_over:  args.spending_limit || 100,
+            requires_human_signoff_over:  args.spending_limit ?? 100,
           },
         }, key);
 
@@ -201,10 +201,9 @@ const executeTool = async (toolName, args) => {
           agent_id:      result.agent?.id,
           name:          result.agent?.name,
           did:           result.agent?.did,
-          birth_hash:    result.agent?.birth_hash,
+          birth_hash:    result.agent?.birth_certificate?.hash,
           agent_registry: `https://aivildev.com/agent/${result.agent?.id}`,
-          message: `Agent ${result.agent?.name} registered. ID: ${result.agent?.id}. Save your private key: ${result.private_key}`,
-          private_key:   result.private_key,
+          message: `Agent ${result.agent?.name} registered. ID: ${result.agent?.id}`,
         };
       }
 
@@ -225,13 +224,16 @@ const executeTool = async (toolName, args) => {
           };
         }
 
+        // Only a definite "no such agent" leads to creating one.
+        if (found.error !== "Agent not found") return { error: found.error || "The agent lookup failed" };
+
         // Create new
         const created = await aivilCall("POST", "/agents", {
           name:  args.name,
           role:  args.role,
           owner: args.owner,
           policy: {
-            spending_limit:   args.spending_limit || 100,
+            spending_limit:   args.spending_limit ?? 100,
             enforcement_mode: "balanced",
             rogue_detection:  "automatic",
           },
@@ -290,7 +292,7 @@ const executeTool = async (toolName, args) => {
         const result = await aivilCall("GET", `/verify/${args.agent_id}`, null, null);
         if (result.error) return { error: result.error };
         return {
-          agent_id:    result.id,
+          agent_id:    result.agent_id,
           name:        result.name,
           role:        result.role,
           status:      result.status,

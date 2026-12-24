@@ -232,8 +232,9 @@ class AIVIL {
       const data = await this._request("GET", `/agents/name/${encodeURIComponent(config.name)}`);
       if (data.agent) { this._log(`Found: ${data.agent.id}`); return { agent: data.agent, created: false }; }
     } catch (e) {
-      if (e instanceof AIVILPermissionError) throw e;
-      /* not found — create */
+      // Create only when the server says there is no such agent. After any other
+      // failure the agent may well exist.
+      if (e.status !== 404) throw e;
     }
     const { agent } = await this.createAgent(config);
     this._log(`Created: ${agent.id}`);

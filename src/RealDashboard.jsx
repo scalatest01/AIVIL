@@ -34,7 +34,20 @@ const api = async (method, path, body, key) => {
     },
     body: body ? JSON.stringify(body) : undefined,
   });
-  return res.json();
+  if (res.status === 401 && key?.startsWith("aivil_")) window.dispatchEvent(new Event("aivil:unauthorized"));
+  const data = await res.json();
+  if (!res.ok) data.status = res.status;
+  return data;
+};
+
+// Sends a change and returns what went wrong, or "" when it worked.
+const send = async (path, body, key) => {
+  try {
+    const data = await api("POST", path, body, key);
+    return data.error || "";
+  } catch {
+    return "Could not reach AIVIL. Nothing is confirmed: refresh to check.";
+  }
 };
 
 // ─── ROGUE DETECTION ─────────────────────────────────────────────────────────
@@ -86,8 +99,8 @@ const ScoreRing = ({ score, size=52 }) => {
 const TagInput = ({ value=[], onChange, color=C.green, placeholder="" }) => {
   const [input, setInput] = useState("");
   const add = () => {
-    const v = input.trim().toLowerCase();
-    if(v && !value.includes(v)){ onChange([...value, v]); setInput(""); }
+    const added = [...new Set(input.split(",").map(t => t.trim().toLowerCase()).filter(t => t && !value.includes(t)))];
+    if(added.length){ onChange([...value, ...added]); setInput(""); }
   };
   return (
     <div>
@@ -183,7 +196,7 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
         }
       }, apiKey);
       if(data.error) { setError(data.error); return; }
-      onCreated(data.agent, data.private_key);
+      onCreated(data.agent);
     } catch(e) {
       setError("Failed to create agent. Check your connection.");
     } finally {
@@ -792,20 +805,21 @@ function AdminKeys() {
 function AgentsScreen({ agents, apiKey, onRefresh, setActive }) {
   const [creating, setCreating] = useState(false);
   const [newAgent, setNewAgent] = useState(null);
-  const [privateKey, setPrivateKey] = useState(null);
+  const [actionError, setActionError] = useState("");
   const [selected, setSelected] = useState(null);
   const [actionLoading, setActionLoading] = useState("");
   const [editingPolicy, setEditingPolicy] = useState(null);
   const [keysFor, setKeysFor] = useState(null);
   const [confirmRetire, setConfirmRetire] = useState(null); // agent object to retire
 
-  const handleCreated = (agent, pk) => {
-    setNewAgent(agent); setPrivateKey(pk); setCreating(false); onRefresh();
+  const handleCreated = (agent) => {
+    setNewAgent(agent); setCreating(false); onRefresh();
   };
 
   const handleAction = async (agentId, action, reason="") => {
-    setActionLoading(agentId+action);
-    await api("POST", `/agents/${agentId}/${action}`, { reason }, apiKey);
+    setActionLoading(agentId+action); setActionError("");
+    const problem = await send(`/agents/${agentId}/${action}`, { reason }, apiKey);
+    if(problem) setActionError(`Could not ${action} the agent: ${problem}`);
     onRefresh(); setActionLoading("");
   };
 
@@ -815,9 +829,8 @@ function AgentsScreen({ agents, apiKey, onRefresh, setActive }) {
         <div style={{ fontSize:24, marginBottom:8 }}>🎉</div>
         <div style={{ fontFamily:"'Playfair Display',serif", fontSize:22, color:C.green, marginBottom:4 }}>Agent Created</div>
         <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", marginBottom:20 }}>{newAgent.name} · {newAgent.id}</div>
-        <div style={{ background:C.bg, border:`1px solid ${C.red}33`, borderRadius:6, padding:14, marginBottom:16 }}>
-          <div style={{ fontSize:10, color:C.red, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:8 }}>⚠ PRIVATE KEY — SAVE NOW</div>
-          <div style={{ fontSize:10, color:C.textMid, fontFamily:"'JetBrains Mono',monospace", wordBreak:"break-all", lineHeight:1.6 }}>{privateKey}</div>
+        <div style={{ fontSize:11, color:C.textMid, lineHeight:1.8, marginBottom:16 }}>
+          Next: open the agent list, press KEYS next to this agent and create its agent key. Give the agent that key, never your admin key.
         </div>
         <button onClick={()=>setNewAgent(null)} style={{ background:C.gold, border:"none", borderRadius:4, color:C.bg, padding:"10px 20px", cursor:"pointer", fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700 }}>
           VIEW ALL AGENTS →
@@ -837,6 +850,7 @@ function AgentsScreen({ agents, apiKey, onRefresh, setActive }) {
         </div>
         <button onClick={()=>setCreating(true)} style={{ background:C.gold, border:"none", borderRadius:5, color:C.bg, padding:"10px 18px", cursor:"pointer", fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700 }}>+ NEW AGENT</button>
       </div>
+      {actionError && <div role="alert" style={{ background:`${C.red}11`, border:`1px solid ${C.red}44`, borderRadius:6, color:C.red, fontSize:11, fontFamily:"'JetBrains Mono',monospace", padding:"10px 14px", marginBottom:16 }}>{actionError}</div>}
       {agents.length===0 ? (
         <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:10, padding:"60px", textAlign:"center" }}>
           <div style={{ fontFamily:"'Playfair Display',serif", fontSize:24, color:C.textDim, marginBottom:12 }}>No agents yet</div>
@@ -990,13 +1004,17 @@ function SecurityScreen({ agents, auditLogs, apiKey, onRefresh }) {
   const highRisk = agents.filter(a=>(a.trust_score||70)<40);
   const watching = agents.filter(a=>(a.trust_score||70)<70&&a.status==="active");
 
+  const [actionError, setActionError] = useState("");
   const handleReactivate = async (agentId) => {
-    await api("POST", `/agents/${agentId}/reactivate`, { reason:"Manual review completed" }, apiKey);
+    setActionError("");
+    const problem = await send(`/agents/${agentId}/reactivate`, { reason:"Manual review completed" }, apiKey);
+    if(problem) setActionError(`Could not reactivate the agent: ${problem}`);
     onRefresh();
   };
 
   return (
     <div style={{ animation:"fadeUp 0.3s ease" }}>
+      {actionError && <div role="alert" style={{ background:`${C.red}11`, border:`1px solid ${C.red}44`, borderRadius:6, color:C.red, fontSize:11, fontFamily:"'JetBrains Mono',monospace", padding:"10px 14px", marginBottom:16 }}>{actionError}</div>}
       <div style={{ marginBottom:24 }}>
         <h1 style={{ fontFamily:"'Playfair Display',serif", fontSize:30, color:C.text, margin:0 }}>Security</h1>
         <p style={{ color:C.textDim, fontSize:11, margin:"4px 0 0", fontFamily:"'JetBrains Mono',monospace" }}>ROGUE DETECTION · AGENT MONITORING · THREAT MANAGEMENT</p>
@@ -1052,11 +1070,12 @@ function SecurityScreen({ agents, auditLogs, apiKey, onRefresh }) {
 
 // ─── SETTINGS SCREEN ──────────────────────────────────────────────────────────
 function SettingsScreen({ developer, apiKey, onLogout }) {
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [deleteInput, setDeleteInput] = useState("");
-  const [changingPassword, setChangingPassword] = useState(false);
-  const [pwForm, setPwForm] = useState({ current:"", newPw:"", confirm:"" });
   const [pwMsg, setPwMsg] = useState("");
+  const sendReset = async () => {
+    setPwMsg("Sending…");
+    const problem = await send("/auth/reset-password", { email: developer.email });
+    setPwMsg(problem || `A reset link has been sent to ${developer.email}.`);
+  };
 
   return (
     <div style={{ animation:"fadeUp 0.3s ease" }}>
@@ -1097,45 +1116,16 @@ function SettingsScreen({ developer, apiKey, onLogout }) {
         </div>
         <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:24 }}>
           <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:16 }}>PASSWORD</div>
-          {!changingPassword ? (
-            <button onClick={()=>setChangingPassword(true)} style={{ background:C.goldDim, border:`1px solid ${C.gold}44`, borderRadius:4, color:C.gold, padding:"8px 16px", cursor:"pointer", fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace" }}>CHANGE PASSWORD</button>
+          {developer?.email ? (
+            <button onClick={sendReset} style={{ background:C.goldDim, border:`1px solid ${C.gold}44`, borderRadius:4, color:C.gold, padding:"8px 16px", cursor:"pointer", fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace" }}>EMAIL ME A RESET LINK</button>
           ) : (
-            <div>
-              {["current","newPw","confirm"].map(k=>(
-                <div key={k} style={{ marginBottom:10 }}>
-                  <input type="password" placeholder={k==="current"?"Current password":k==="newPw"?"New password":"Confirm new password"}
-                    value={pwForm[k]} onChange={e=>setPwForm(p=>({...p,[k]:e.target.value}))}
-                    style={{ width:"100%", background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"8px 12px", fontFamily:"'JetBrains Mono',monospace" }}/>
-                </div>
-              ))}
-              {pwMsg && <div style={{ fontSize:11, color:C.green, fontFamily:"'JetBrains Mono',monospace", marginBottom:10 }}>{pwMsg}</div>}
-              <div style={{ display:"flex", gap:8 }}>
-                <button onClick={()=>{ setPwMsg("Password change requires email verification. Check your inbox."); setTimeout(()=>{ setChangingPassword(false); setPwMsg(""); },3000); }} style={{ background:C.gold, border:"none", borderRadius:4, color:C.bg, padding:"8px 16px", cursor:"pointer", fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700 }}>UPDATE</button>
-                <button onClick={()=>setChangingPassword(false)} style={{ background:"transparent", border:`1px solid ${C.border}`, borderRadius:4, color:C.textDim, padding:"8px 14px", cursor:"pointer", fontSize:10, fontFamily:"'JetBrains Mono',monospace" }}>CANCEL</button>
-              </div>
-            </div>
+            <a href="/signup" style={{ fontSize:11, color:C.gold }}>Reset it from the sign-in page</a>
           )}
+          {pwMsg && <div style={{ fontSize:11, color:C.textMid, fontFamily:"'JetBrains Mono',monospace", marginTop:10 }}>{pwMsg}</div>}
         </div>
         <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:24 }}>
           <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:16 }}>SESSION</div>
           <button onClick={onLogout} style={{ background:"transparent", border:`1px solid ${C.border}`, borderRadius:4, color:C.textMid, padding:"8px 16px", cursor:"pointer", fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace" }}>SIGN OUT</button>
-        </div>
-        <div style={{ background:"rgba(255,59,92,0.04)", border:`1px solid ${C.red}33`, borderRadius:8, padding:24 }}>
-          <div style={{ fontSize:10, color:C.red, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:8 }}>DANGER ZONE</div>
-          <div style={{ fontSize:11, color:C.textDim, marginBottom:16 }}>Deleting your account permanently removes all your agents, audit logs, and API keys. This cannot be undone.</div>
-          {!showDeleteConfirm ? (
-            <button onClick={()=>setShowDeleteConfirm(true)} style={{ background:"transparent", border:`1px solid ${C.red}44`, borderRadius:4, color:C.red, padding:"8px 16px", cursor:"pointer", fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace" }}>DELETE ACCOUNT</button>
-          ) : (
-            <div>
-              <div style={{ fontSize:11, color:C.red, fontFamily:"'JetBrains Mono',monospace", marginBottom:10 }}>Type DELETE to confirm:</div>
-              <input value={deleteInput} onChange={e=>setDeleteInput(e.target.value)} placeholder="DELETE"
-                style={{ background:C.bg, border:`1px solid ${C.red}44`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"8px 12px", fontFamily:"'JetBrains Mono',monospace", marginBottom:10, width:"100%" }}/>
-              <div style={{ display:"flex", gap:8 }}>
-                <button disabled={deleteInput!=="DELETE"} style={{ background:deleteInput==="DELETE"?C.red:"#1a2540", border:"none", borderRadius:4, color:deleteInput==="DELETE"?"#fff":C.textDim, padding:"8px 16px", cursor:deleteInput==="DELETE"?"pointer":"not-allowed", fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace" }}>CONFIRM DELETE</button>
-                <button onClick={()=>{setShowDeleteConfirm(false);setDeleteInput("");}} style={{ background:"transparent", border:`1px solid ${C.border}`, borderRadius:4, color:C.textDim, padding:"8px 14px", cursor:"pointer", fontSize:10, fontFamily:"'JetBrains Mono',monospace" }}>CANCEL</button>
-              </div>
-            </div>
-          )}
         </div>
       </div>
     </div>
@@ -1145,6 +1135,7 @@ function SettingsScreen({ developer, apiKey, onLogout }) {
 // ─── LIVE FEED SCREEN ─────────────────────────────────────────────────────────
 function LiveScreen({ agents, apiKey }) {
   const [audits, setAudits] = useState([]);
+  const [feedError, setFeedError] = useState("");
   const [loading, setLoading] = useState(true);
   const [selectedAgentId, setSelectedAgentId] = useState(agents?.[0]?.id || "");
   const [expandedIdx, setExpandedIdx] = useState(null);
@@ -1158,12 +1149,14 @@ function LiveScreen({ agents, apiKey }) {
     if (!selectedAgentId || !apiKey) return;
     try {
       const data = await api("GET", `/agents/${selectedAgentId}/audit?limit=30`, null, apiKey);
+      if (data.error) { setFeedError(data.error); return; }
+      setFeedError("");
       const list = (data.logs || data.audits || [])
         .map(a => ({ ...a, isNew: new Date(a.created_at).getTime() > lastFetch.current }))
         .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
       setAudits(list);
       lastFetch.current = Date.now();
-    } catch(e) {}
+    } catch(e) { setFeedError("Could not reach AIVIL."); }
     finally { setLoading(false); }
   };
 
@@ -1193,6 +1186,8 @@ function LiveScreen({ agents, apiKey }) {
           <p style={{ color:C.textDim, fontSize:11, margin:0, fontFamily:"'JetBrains Mono',monospace" }}>REAL-TIME · POLLING EVERY 10s · PAUSES WHEN TAB HIDDEN</p>
         </div>
       </div>
+
+      {feedError && <div role="alert" style={{ background:`${C.red}11`, border:`1px solid ${C.red}44`, borderRadius:6, color:C.red, fontSize:11, fontFamily:"'JetBrains Mono',monospace", padding:"10px 14px", marginBottom:16 }}>{feedError}</div>}
 
       <div style={{ marginBottom:20 }}>
         <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:6 }}>MONITOR AGENT</div>
@@ -1339,15 +1334,28 @@ export default function RealDashboard() {
   const [loginError, setLoginError] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
   const [manageKeys, setManageKeys] = useState(false);
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    const signOut = () => {
+      if(!sessionStorage.getItem("aivil_key")) return;
+      sessionStorage.removeItem("aivil_key");
+      setApiKey(""); setDeveloper(null); setAgents([]); setAuditLogs([]);
+      setLoginError("Your key is no longer valid. Sign in with a current admin key.");
+    };
+    window.addEventListener("aivil:unauthorized", signOut);
+    return () => window.removeEventListener("aivil:unauthorized", signOut);
+  }, []);
 
   const rogueCount = agents.filter(a=>a.status==="suspended").length;
 
-  const loadData = async (key) => {
+  const loadData = async (key, quiet) => {
     if (key === DEMO_KEY) { setAgents(DEMO_AGENTS); setAuditLogs(DEMO_LOGS); return; }
-    setLoading(true);
+    if(!quiet) setLoading(true);
+    setLoadError("");
     try {
       const agentsData = await api("GET", "/agents", null, key);
-      if(agentsData.error) { setLoading(false); return; }
+      if(agentsData.error) { setLoadError(agentsData.error); setLoading(false); return; }
       if(agentsData.agents) setAgents(agentsData.agents);
       const meData = await api("GET", "/me", null, key);
       if(meData.developer) setDeveloper(meData.developer);
@@ -1358,7 +1366,7 @@ export default function RealDashboard() {
       }
       allLogs.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
       setAuditLogs(allLogs.slice(0,50));
-    } catch(e) {}
+    } catch(e) { setLoadError("Could not load your data. What you see may be out of date."); }
     setLoading(false);
   };
 
@@ -1368,7 +1376,7 @@ export default function RealDashboard() {
     try {
       const data = await api("GET", "/agents", null, keyInput);
       if(data.code === "AGENT_KEY_FORBIDDEN") { setLoginError("That is an agent key. The dashboard needs your admin key."); return; }
-      if(data.error) { setLoginError("Invalid API key. Check and try again."); return; }
+      if(data.error) { setLoginError(data.status === 401 ? "Invalid API key. Check and try again." : data.error); return; }
       setApiKey(keyInput);
       sessionStorage.setItem("aivil_key", keyInput);
       if(data.agents) setAgents(data.agents);
@@ -1470,15 +1478,16 @@ export default function RealDashboard() {
 
       <div style={{ marginLeft:220, flex:1, padding:"32px 40px", maxWidth:"calc(100vw - 220px)" }}>
         <RogueAlert agents={agents} onReview={()=>setActive("security")}/>
+        {loadError && <div role="alert" style={{ background:`${C.red}11`, border:`1px solid ${C.red}44`, borderRadius:6, color:C.red, fontSize:11, fontFamily:"'JetBrains Mono',monospace", padding:"10px 14px", marginBottom:16 }}>{loadError}</div>}
         {loading ? (
           <div style={{ textAlign:"center", padding:"60px", color:C.textDim, fontFamily:"'JetBrains Mono',monospace", fontSize:11 }}>Loading your data…</div>
         ) : (
           <>
             {active==="live"     && <LiveScreen agents={agents} apiKey={apiKey}/>}
             {active==="overview" && <OverviewScreen agents={agents} auditLogs={auditLogs} developer={developer} setActive={setActive}/>}
-            {active==="agents"   && <AgentsScreen agents={agents} apiKey={apiKey} onRefresh={()=>loadData(apiKey)} setActive={setActive}/>}
+            {active==="agents"   && <AgentsScreen agents={agents} apiKey={apiKey} onRefresh={()=>loadData(apiKey, true)} setActive={setActive}/>}
             {active==="audit"    && <AuditScreen auditLogs={auditLogs}/>}
-            {active==="security" && <SecurityScreen agents={agents} auditLogs={auditLogs} apiKey={apiKey} onRefresh={()=>loadData(apiKey)}/>}
+            {active==="security" && <SecurityScreen agents={agents} auditLogs={auditLogs} apiKey={apiKey} onRefresh={()=>loadData(apiKey, true)}/>}
             {active==="settings" && <SettingsScreen developer={developer} apiKey={apiKey} onLogout={handleLogout}/>}
           </>
         )}

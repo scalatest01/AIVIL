@@ -5,6 +5,15 @@
 
 BEGIN;
 
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public'
+                 AND table_name = 'api_keys' AND column_name = 'scope') THEN
+    RAISE EXCEPTION 'Run 002_agent_keys.sql first.';
+  END IF;
+END;
+$$;
+
 -- BEGIN admin_keys
 -- Revokes one admin key and creates its replacement in a single transaction.
 -- The server calls it only after the account owner has given their password.

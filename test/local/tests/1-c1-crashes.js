@@ -41,7 +41,9 @@ module.exports = [
   ["a valid password reset still works", withServer(async (s) => {
     await s.signUp();
     const login = await s.call("POST", "/auth/login", { body: { email: "dev@example.test", password: "local-test-password" } });
-    const r = await s.call("POST", "/auth/update-password", { body: { token: login.body.token, password: "a-new-password" } });
+    // What the emailed reset link carries.
+    const token = s.supabase.accessToken(login.body.developer.id, "otp");
+    const r = await s.call("POST", "/auth/update-password", { body: { token, password: "a-new-password" } });
     assert.equal(r.status, 200, r.text);
     assert.equal((await s.call("POST", "/auth/login", { body: { email: "dev@example.test", password: "a-new-password" } })).status, 200);
   })],

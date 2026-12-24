@@ -48,7 +48,7 @@ module.exports = [
         assert.equal(r.status, 403, `${method} ${route}: ${r.text}`);
         assert.equal(r.body.code, "LOGIN_REQUIRED");
       }
-      for (const key of [undefined, "not-a-session", "user-token-00000000-0000-0000-0000-000000000000"]) {
+      for (const key of [undefined, "not-a-session", s.supabase.accessToken("00000000-0000-0000-0000-000000000000")]) {
         const r = await s.call(method, route, { key, body });
         assert.equal(r.status, 401, `${method} ${route}: ${r.text}`);
       }
@@ -183,7 +183,7 @@ module.exports = [
   ["a login without a developer account is refused", scenario(async (s) => {
     const made = await fetch(`${s.supabase.url}/auth/v1/admin/users`, { method: "POST", body: JSON.stringify({ email: "nobody@example.test", password: PASSWORD }) });
     const { id } = await made.json();
-    const r = await s.call("GET", "/account/keys", { key: `user-token-${id}` });
+    const r = await s.call("GET", "/account/keys", { key: s.supabase.accessToken(id) });
     assert.equal(r.status, 403, r.text);
   })],
 

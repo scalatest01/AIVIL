@@ -109,7 +109,8 @@
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
-      gtag('config', 'G-TD6TJXXNE9');
+      // Never send the query or fragment: a password reset link carries a token there.
+      gtag('config', 'G-TD6TJXXNE9', { page_location: location.origin + location.pathname });
 
       // Track signups as key events
       window.trackSignup = function() {

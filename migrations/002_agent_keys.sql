@@ -6,6 +6,22 @@
 
 BEGIN;
 
+-- Give up rather than queue all traffic behind a long transaction.
+SET LOCAL lock_timeout = '5s';
+
+-- Stop on a database built from an older AIVIL schema: its access rules would
+-- let signed-in users change their plan or create keys behind the server's back.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public'
+             AND tablename IN ('developers', 'api_keys', 'agents', 'audit_log', 'policy_history'))
+     OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public'
+             AND table_name = 'agents' AND column_name = 'last_audit_date') THEN
+    RAISE EXCEPTION 'This database was built from an older schema. Use a new project and schema.sql.';
+  END IF;
+END;
+$$;
+
 -- BEGIN agent_keys
 ALTER TABLE public.api_keys ADD COLUMN IF NOT EXISTS scope      TEXT NOT NULL DEFAULT 'admin';
 ALTER TABLE public.api_keys ADD COLUMN IF NOT EXISTS agent_id   TEXT;

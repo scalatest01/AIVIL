@@ -28,6 +28,7 @@ export default function ResetPasswordPage() {
     if (accessToken && type === "recovery") {
       setToken(accessToken);
       setValidToken(true);
+      window.history.replaceState(null, "", window.location.pathname);
     }
   }, []);
 

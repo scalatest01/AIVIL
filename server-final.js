@@ -260,6 +260,7 @@ const fireWebhook = async (developerId, event, data) => {
       headers: { "Content-Type": "application/json", "X-AIVIL-Event": event },
       body: JSON.stringify({ event, data, timestamp: new Date().toISOString() }),
       signal: AbortSignal.timeout(5000),
+      redirect: "error", // a redirect could point at an internal address
     }).catch(e => console.error("Webhook failed:", e.message));
   } catch (e) { console.error("Webhook error:", e.message); }
 };
@@ -345,6 +346,7 @@ app.post("/auth/register", registerLimiter, authLimiter, async (req, res) => {
   if (!email || !password) return res.status(400).json({ error: "Email and password required" });
   if (!validStr(email, 200) || !validStr(password, 128)) return res.status(400).json({ error: "Invalid input" });
   if (!optionalStr(name, 200) || !optionalStr(company, 200)) return badRequest(res, "name and company must be text of up to 200 characters");
+  if (password.length < 8) return badRequest(res, "Password must be at least 8 characters");
 
   const { data: authData, error: authError } = await supabase.auth.admin.createUser({ email, password, email_confirm: true });
   if (authError) {
@@ -396,6 +398,17 @@ app.post("/auth/reset-password", authLimiter, async (req, res) => {
   res.json({ success: true, message: "Password reset email sent" });
 });
 
+// getUser has already checked the token's signature, so its claims can be read.
+// Only a session opened from an emailed link or code may set a new password. An
+// ordinary login must not, or a stolen session could pass every password check.
+const fromEmailedLink = (token) => {
+  try {
+    const { amr } = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
+    return !amr.some((m) => m.method === "password") &&
+      amr.some((m) => ["otp", "recovery", "magiclink"].includes(m.method) && Date.now() / 1000 - m.timestamp < 3600);
+  } catch { return false; }
+};
+
 // Update password with recovery token — keeps Supabase anon key off the client
 app.post("/auth/update-password", authLimiter, async (req, res) => {
   const { token, password } = req.body;
@@ -404,6 +417,7 @@ app.post("/auth/update-password", authLimiter, async (req, res) => {
   if (password.length < 8) return res.status(400).json({ error: "Password must be at least 8 characters" });
   const userId = (await supabase.auth.getUser(token))?.data?.user?.id;
   if (!userId) return res.status(401).json({ error: "This reset link is invalid or has expired" });
+  if (!fromEmailedLink(token)) return res.status(403).json({ error: "Use the link in a password reset email to set a new password" });
   const { error } = await supabase.auth.admin.updateUserById(userId, { password });
   if (error) {
     console.error("Password update failed:", error.message);
@@ -492,7 +506,8 @@ app.post("/agents", requireApiKey, async (req, res) => {
       policy: agentPolicy,
       registry_url: `${REGISTRY_BASE}/agent/${agentId}`,
     },
-    warning: "Store your private key securely. AIVIL does not store it.",
+    warning: public_key_jwk ? "Store your private key securely. AIVIL does not store it."
+      : "No private key was issued. To sign actions, create the agent with your own public_key_jwk.",
   });
 });
 
@@ -562,8 +577,8 @@ app.patch("/agents/:id/policy", requireApiKey, async (req, res) => {
 app.post("/agents/:id/suspend", requireApiKey, async (req, res) => {
   const { reason } = req.body;
   if (!optionalStr(reason, 1000)) return badRequest(res, "reason must be text of up to 1000 characters");
-  const { data, error } = await supabase.from("agents").update({ status: "suspended" }).eq("id", req.params.id).eq("developer_id", req.developerId).select("id").single();
-  if (error || !data) return res.status(404).json({ error: "Agent not found or not yours" });
+  const { data, error } = await supabase.from("agents").update({ status: "suspended" }).eq("id", req.params.id).eq("developer_id", req.developerId).is("retired_at", null).select("id").single();
+  if (error || !data) return res.status(404).json({ error: "Agent not found, not yours, or retired" });
 
   // Audit log — only if ownership confirmed
   const { error: logErr } = await supabase.from("audit_log").insert({
@@ -595,7 +610,9 @@ app.post("/agents/:id/reactivate", requireApiKey, async (req, res) => {
     flags: ["MANUALLY_REACTIVATED"], trust_score: 50,
     signature: crypto.createHmac("sha256", SIGNING_SECRET).update(`reactivate:${req.params.id}:${Date.now()}`).digest("hex"),
   }));
-  must(await supabase.from("agents").update({ status: "active", trust_score: 50 }).eq("id", req.params.id));
+  // Conditional, so that a retirement arriving in between is not undone.
+  const { data: revived } = must(await supabase.from("agents").update({ status: "active", trust_score: 50 }).eq("id", req.params.id).is("retired_at", null).select("id"));
+  if (!revived?.length) return res.status(400).json({ error: "Retired agents cannot be reactivated" });
   res.json({ success: true, message: "Agent reactivated. Trust score reset to 50." });
 });
 
@@ -1072,7 +1089,8 @@ app.post("/webhooks/stripe", async (req, res) => {
   if (event.type === "checkout.session.completed") {
     const session = event.data.object;
     const email   = session.customer_details?.email;
-    const plan    = session.metadata?.plan || "pro";
+    // An unknown plan name would have no audit limit at all.
+    const plan    = Object.hasOwn(PLAN_LIMITS, session.metadata?.plan) ? session.metadata.plan : "pro";
     if (email) {
       const { data: dev } = must(await supabase.from("developers").select("id").eq("email", email).single());
       if (dev) must(await supabase.from("developers").update({ plan, stripe_customer_id: session.customer, stripe_subscription_id: session.subscription }).eq("id", dev.id));

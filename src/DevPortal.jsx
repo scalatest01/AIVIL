@@ -213,7 +213,7 @@ export default function DevPortal() {
             </div>
             <div style={{ background: "rgba(255,59,92,0.06)", border: "1px solid rgba(255,59,92,0.2)", borderRadius: 5, padding: 12, marginBottom: 24 }}>
               <div style={{ fontSize: 11, color: C.red, fontFamily: "'JetBrains Mono',monospace", lineHeight: 1.7 }}>
-                ⚠ Save this key now. It will not be shown again. We also sent it to your email.
+                ⚠ Save this key now. It will not be shown again.
               </div>
             </div>
             <div style={{ background: "#030508", border: `1px solid ${C.border}`, borderRadius: 6, padding: 16, marginBottom: 20 }}>

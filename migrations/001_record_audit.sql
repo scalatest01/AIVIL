@@ -5,6 +5,19 @@
 
 BEGIN;
 
+-- Stop on a database built from an older AIVIL schema: its access rules would
+-- let signed-in users change their plan or create keys behind the server's back.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public'
+             AND tablename IN ('developers', 'api_keys', 'agents', 'audit_log', 'policy_history'))
+     OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public'
+             AND table_name = 'agents' AND column_name = 'last_audit_date') THEN
+    RAISE EXCEPTION 'This database was built from an older schema. Use a new project and schema.sql.';
+  END IF;
+END;
+$$;
+
 -- BEGIN record_audit
 -- One call is one transaction: the agent row is locked, the daily limit is checked
 -- against the locked values, and the audit record and the agent update commit
