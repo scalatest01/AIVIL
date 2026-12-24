@@ -166,8 +166,7 @@ module.exports = [
   })],
 
   ["one account cannot touch another's admin keys", scenario(async (s, { adminId, session }) => {
-    const other = await s.call("POST", "/auth/register", { body: { email: "second@example.test", password: PASSWORD } });
-    assert.equal(other.status, 200, other.text);
+    await s.signUp("second@example.test", PASSWORD);
     const theirs = await signIn(s, "second@example.test");
     const before = await snapshot(s);
     for (const action of ["rotate", "revoke"]) {

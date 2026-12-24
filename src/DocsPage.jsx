@@ -18,6 +18,7 @@ const NAV_SECTIONS = [
   { id:"audit", label:"Audit" },
   { id:"sharing", label:"Sharing Agent Identity" },
   { id:"policy", label:"Policy Engine" },
+  { id:"webhooks", label:"Webhooks" },
   { id:"security", label:"Security & Rogue Detection" },
   { id:"api-reference", label:"API Reference" },
   { id:"examples", label:"Code Examples" },
@@ -158,7 +159,7 @@ export default function DocsPage() {
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>2. Get your API key</h3>
             <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginBottom:12 }}>
-              Sign up at <a href="https://aivildev.com/signup">aivildev.com/signup</a> to get your free API key. It looks like:
+              Sign up at <a href="https://aivildev.com/signup">aivildev.com/signup</a>, set your password from the email we send, then sign in on the <a href="https://aivildev.com/app">dashboard</a> and create your free API key. It looks like:
             </p>
             <Code lang="text">aivil_your_key_here_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...</Code>
 
@@ -168,7 +169,7 @@ export default function DocsPage() {
 const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })
 
 // Create an agent with verified identity
-const { agent, privateKeyJwk } = await aivil.createAgent({
+const { agent } = await aivil.createAgent({
   name: "Prometheus",
   role: "Procurement Specialist",
   owner: "Acme Corp",
@@ -420,6 +421,36 @@ curl -X POST https://api.aivildev.com/account/keys \\
             </p>
           </Section>
 
+          {/* Webhooks */}
+          <Section id="webhooks" title="Webhooks">
+            <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:20 }}>
+              Register a public HTTPS address with an admin key. The response holds your <b>signing secret</b>. Registering again returns the same secret; rotating replaces it at once.
+            </p>
+            <Code lang="bash">{`curl -X POST https://api.aivildev.com/webhooks/register \\
+  -H "Authorization: Bearer $AIVIL_ADMIN_KEY" -H "Content-Type: application/json" \\
+  -d '{"url":"https://example.com/aivil","events":["audit.blocked","agent.suspended"]}'
+# { "success": true, ..., "signing_secret": "whsec_..." }
+
+curl -X POST https://api.aivildev.com/webhooks/rotate-secret \\
+  -H "Authorization: Bearer $AIVIL_ADMIN_KEY"`}</Code>
+            <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, margin:"12px 0 20px" }}>
+              Verify every delivery against the <b>raw</b> request body, and ignore an <code>X-AIVIL-Delivery</code> id you have already handled.
+            </p>
+            <Code>{`const crypto = require("crypto")
+
+function isFromAivil(headers, rawBody, secret) {
+  const timestamp = headers["x-aivil-timestamp"]
+  if (!(Math.abs(Date.now() / 1000 - Number(timestamp)) <= 300)) return false
+  const expected = Buffer.from("v1=" + crypto.createHmac("sha256", secret)
+    .update(timestamp + "." + headers["x-aivil-delivery"] + "." + rawBody).digest("hex"))
+  const given = Buffer.from(String(headers["x-aivil-signature"]))
+  return given.length === expected.length && crypto.timingSafeEqual(given, expected)
+}`}</Code>
+            <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginTop:12 }}>
+              A delivery is tried once, with a 5 second limit. Redirects are not followed. The address is checked again at every delivery, and private or internal addresses are refused.
+            </p>
+          </Section>
+
           {/* Authentication */}
           <Section id="authentication" title="Authentication">
             <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:20 }}>
@@ -435,7 +466,7 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Get your API key</h3>
             <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginBottom:12 }}>
-              Sign up at <a href="https://aivildev.com/signup">aivildev.com/signup</a>. Your admin key is shown once on signup. Store it securely, and give agents an agent key instead.
+              Sign up at <a href="https://aivildev.com/signup">aivildev.com/signup</a> and set your password from the email we send. Then create your admin key under <a href="#admin-keys">Managing Admin Keys</a>. It is shown once: store it securely, and give agents an agent key instead.
             </p>
 
             <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:16 }}>
@@ -451,11 +482,11 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
           {/* Agents */}
           <Section id="agents" title="Agents">
             <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:24 }}>
-              Every AI agent registered with AIVIL gets a permanent identity, cryptographic keypair, and birth certificate.
+              Every AI agent registered with AIVIL gets a permanent identity and birth certificate. You can attach your own public key to it.
             </p>
 
             <h3 style={{ fontSize:18, color:C.text, marginBottom:16, fontFamily:"'Playfair Display',serif", fontWeight:400 }}>Create Agent</h3>
-            <Code>{`const { agent, privateKeyJwk, didDocument } = await aivil.createAgent({
+            <Code>{`const { agent } = await aivil.createAgent({
   name: "Prometheus",
   role: "Procurement Specialist",
   owner: "Acme Corp",
@@ -480,12 +511,13 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
               <Param name="purpose" type="string" desc="Plain English description of what this agent does"/>
               <Param name="jurisdiction" type="string" required desc="Legal jurisdiction: Delaware_USA, California_USA, EU_GDPR, UK_GDPR, Singapore"/>
               <Param name="policy" type="object" required desc="The agent's policy configuration — see Policy section"/>
+              <Param name="public_key_jwk" type="object" desc="Your own P-256 public key (kty, crv, x, y). Never send the private key."/>
             </div>
 
             <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:16, marginBottom:24 }}>
               <div style={{ fontSize:10, color:C.red, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:8 }}>⚠ IMPORTANT</div>
               <div style={{ fontSize:13, color:C.textMid, lineHeight:1.7 }}>
-                The <code style={{ color:C.blue }}>privateKeyJwk</code> is returned only once and never stored by AIVIL. Store it securely — in an HSM or secrets manager in production.
+                AIVIL does not generate or return private keys. To sign actions, create a P-256 key pair yourself, keep the private key, and send only the public key as <code style={{ color:C.blue }}>public_key_jwk</code>.
               </div>
             </div>
 
@@ -509,7 +541,7 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
               The audit function is the core of AIVIL. Call it before every agent action.
             </p>
 
-            <Code>{`const verdict = await aivil.audit(agentId, action, privateKeyJwk)
+            <Code>{`const verdict = await aivil.audit(agentId, action)
 
 // action object:
 // {
@@ -544,6 +576,19 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
                 </div>
               ))}
             </div>
+
+            <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>When AIVIL gives no verdict</h3>
+            <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginBottom:12 }}>
+              Proceed only when the status is exactly APPROVED. On a timeout, connection failure, server error or unreadable answer, the SDK returns ESCALATE (or BLOCKED) with <code style={{ color:C.blue, fontFamily:"'JetBrains Mono',monospace" }}>fallback: true</code>. A refused request (4xx) throws an error.
+            </p>
+            <Code>{`const aivil = new AIVIL({
+  apiKey: process.env.AIVIL_API_KEY,
+  fallback: "block",   // default: "escalate"
+})
+
+// Approving while AIVIL is unreachable needs both options.
+// No policy or spending limit is checked for those actions.
+// { fallback: "approve", allowFallbackApproval: true }`}</Code>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Get Audit Log</h3>
             <Code>{`const logs = await aivil.getAuditLog("AGT-A3F8C2E1", 50)`}</Code>
@@ -662,7 +707,7 @@ await aivil.reactivate("AGT-ID", "Reviewed and cleared")`}</Code>
             </p>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Authentication</h3>
-            <Endpoint method="POST" path="/auth/register" desc="Create developer account"/>
+            <Endpoint method="POST" path="/auth/register" desc="Create account: email, name, company. Emails a set-password link"/>
             <Endpoint method="POST" path="/auth/login" desc="Login"/>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Agents</h3>
@@ -681,6 +726,8 @@ await aivil.reactivate("AGT-ID", "Reviewed and cleared")`}</Code>
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Verification</h3>
             <Endpoint method="GET" path="/verify/:agentId" desc="Public verification (no auth needed)"/>
             <Endpoint method="GET" path="/stats" desc="Usage statistics"/>
+            <Endpoint method="POST" path="/webhooks/register" desc="Register a webhook"/>
+            <Endpoint method="POST" path="/webhooks/rotate-secret" desc="Replace the webhook signing secret"/>
           </Section>
 
           {/* Examples */}
@@ -692,7 +739,7 @@ await aivil.reactivate("AGT-ID", "Reviewed and cleared")`}</Code>
 async function main() {
   const aivil = new AIVIL({ apiKey: process.env.AIVIL_API_KEY })
 
-  const { agent, privateKeyJwk } = await aivil.createAgent({
+  const { agent } = await aivil.createAgent({
     name: "Research Bot",
     role: "Research Analyst",
     owner: "My Company",
@@ -710,7 +757,7 @@ async function main() {
     amount: 0,
     domain: "techcrunch.com",
     description: "Search for latest AI funding news"
-  }, privateKeyJwk)
+  })
 
   if (verdict.status === "APPROVED") {
     console.log("Proceeding with action")

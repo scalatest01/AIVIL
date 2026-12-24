@@ -56,7 +56,7 @@ if (verdict.status === "BLOCKED")   logAndStop(verdict.reason)
 - **Live dashboard** — See every decision in real time at aivildev.com/app
 - **MCP support** — Zero-code Claude integration via mcp.aivildev.com/mcp
 - **Rogue detection** — Auto-suspend agents that violate policy repeatedly
-- **Fallback mode** — Never crashes your agent if AIVIL is unreachable
+- **Fails safe** — If AIVIL gives no verdict, the action is escalated, not approved
 
 ## Configuration
 
@@ -65,14 +65,36 @@ const aivil = new AIVIL({
   apiKey:   process.env.AIVIL_API_KEY,   // required
   timeout:  8000,                         // ms (default: 8000)
   retries:  2,                            // retry attempts (default: 2)
-  fallback: "escalate",                   // if unreachable: "escalate"|"approve"|"block"
+  fallback: "escalate",                   // when there is no verdict: "escalate"|"block"|"approve"
   debug:    false,                        // log all requests
 })
 ```
 
+## When AIVIL gives no verdict
+
+Proceed only when `verdict.status === "APPROVED"`. `audit()` returns `APPROVED`, `ESCALATE` or `BLOCKED`, or throws.
+
+| What happened | Result of `audit()` |
+|---|---|
+| Timeout or connection failure | the fallback: `ESCALATE` (default) or `BLOCKED` |
+| Server error (5xx), unreadable answer, no valid verdict, bad certificate | `ESCALATE`, or `BLOCKED` with `fallback: "block"` |
+| Request refused (4xx, including limits), or invalid SDK configuration or input | throws an `AIVILError` |
+
+A fallback verdict has `fallback: true` and the flag `AIVIL_FALLBACK`.
+
+To let actions through while AIVIL cannot be reached, you must set both options. **No policy or spending limit is checked for those actions.**
+
+```js
+new AIVIL({ apiKey, fallback: "approve", allowFallbackApproval: true })
+```
+
+This applies only to timeouts and connection failures. Without `allowFallbackApproval`, `"approve"` behaves as `"escalate"`.
+
+A request that changes something, `audit()` included, is retried only if no connection was made, so it cannot be counted twice. A request that timed out may still have been recorded.
+
 ## Admin keys and agent keys
 
-The key you get at sign-up is an **admin key**: it can raise limits, reactivate a suspended agent and manage everything else. **Never give it to an agent.** Create one **agent key** per agent and give the agent only that.
+Your account key is an **admin key**: it can raise limits, reactivate a suspended agent and manage everything else. **Never give it to an agent.** Create one **agent key** per agent and give the agent only that.
 
 ```js
 // In your own setup script, with the admin key
@@ -95,7 +117,9 @@ Manage keys with `createAgentKey`, `listAgentKeys`, `rotateAgentKey` and `revoke
 
 **Existing keys are admin keys and keep working.** Until each agent is switched to an agent key, it can still change its own limits.
 
-### Managing admin keys
+### Signing up
+
+`POST /auth/register` takes an email, name and company and returns no API key. It emails a link that sets the account's password. After that, sign in and create your first admin key as below.
 
 Admin keys are managed with your **email and password**, never with an API key, so a leaked key cannot replace itself or lock you out. Use **Settings** in the dashboard (or the sign-in screen if your key is lost), or the API:
 
@@ -109,12 +133,46 @@ Admin keys are managed with your **email and password**, never with an API key, 
 
 A new key is shown once and only its hash is stored. A revoked key stops working at once. If an admin key leaked, revoke it and then check what it could have changed: agent keys, policies and the webhook address stay as they are.
 
-**Running your own server:** run `migrations/001_record_audit.sql`, `002_agent_keys.sql` and `003_admin_key_rotation.sql`, in that order, in the Supabase SQL Editor before deploying. A new, empty database needs only `schema.sql`.
+**Running your own server:** run `migrations/001_record_audit.sql`, `002_agent_keys.sql`, `003_admin_key_rotation.sql` and `004_webhook_secret.sql`, in that order, in the Supabase SQL Editor before deploying. A new, empty database needs only `schema.sql`.
+
+## Webhooks
+
+Register an HTTPS address with an admin key. The response holds your **signing secret**:
+
+```bash
+curl -X POST https://api.aivildev.com/webhooks/register \
+  -H "Authorization: Bearer $AIVIL_ADMIN_KEY" -H "Content-Type: application/json" \
+  -d '{"url":"https://example.com/aivil","events":["audit.blocked","agent.suspended"]}'
+# { "success": true, ..., "signing_secret": "whsec_..." }
+```
+
+Registering again returns the same secret. `POST /webhooks/rotate-secret` returns a new one, and the old one stops signing at once.
+
+Each delivery has these headers: `X-AIVIL-Event`, `X-AIVIL-Delivery` (unique id), `X-AIVIL-Timestamp` (Unix seconds) and `X-AIVIL-Signature`. Verify it against the **raw** request body before trusting it:
+
+```js
+const crypto = require('crypto')
+
+function isFromAivil(headers, rawBody, secret) {
+  const timestamp = headers['x-aivil-timestamp']
+  if (!(Math.abs(Date.now() / 1000 - Number(timestamp)) <= 300)) return false   // old or replayed
+  const expected = Buffer.from('v1=' + crypto.createHmac('sha256', secret)
+    .update(`${timestamp}.${headers['x-aivil-delivery']}.${rawBody}`).digest('hex'))
+  const given = Buffer.from(String(headers['x-aivil-signature']))
+  return given.length === expected.length && crypto.timingSafeEqual(given, expected)
+}
+```
+
+Also ignore a delivery id you have already handled. A delivery is tried once, with a 5 second limit, and redirects are not followed.
+
+The address must be public: `https` on port 443, 80, 8080 or 8443, with no username or password. It is checked again at every delivery, including what its name resolves to.
+
+**Running your own server:** run `migrations/004_webhook_secret.sql` before deploying. Without it audits keep working, but webhooks are not sent and cannot be registered.
 
 ## Error Handling
 
 ```js
-const { AIVILAuthError, AIVILPlanError, AIVILPermissionError, AIVILTimeoutError } = require('aivil')
+const { AIVILAuthError, AIVILPlanError, AIVILPermissionError } = require('aivil')
 
 try {
   const verdict = await aivil.audit(agent.id, action)
@@ -122,9 +180,11 @@ try {
   if (e instanceof AIVILAuthError)    console.error("Invalid API key")
   if (e instanceof AIVILPlanError)    console.error("Plan limit —", e.upgradeUrl)
   if (e instanceof AIVILPermissionError) console.error("This needs an admin key")
-  if (e instanceof AIVILTimeoutError) console.error("Request timed out")
+  // Any error means the action was not approved.
 }
 ```
+
+`audit()` does not throw on timeouts or outages; it returns the fallback. Other calls throw an `AIVILError` with code `NETWORK_ERROR`.
 
 ## MCP Server (Claude)
 

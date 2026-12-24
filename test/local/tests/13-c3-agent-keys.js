@@ -12,8 +12,7 @@ const scenario = (fn) => async () => {
     const admin = await s.signUp();
     const mine = await s.newAgent(admin);
     const theirs = await s.newAgent(admin, { name: "Other" });
-    const r = await s.call("POST", "/auth/register", { body: { email: "second@example.test", password: "local-test-password" } });
-    const stranger = { key: r.body.api_key };
+    const stranger = { key: await s.signUp("second@example.test") };
     stranger.agent = await s.newAgent(stranger.key, { name: "Stranger" });
     const made = await s.call("POST", `/agents/${mine}/keys`, { key: admin, body: { name: "prod" } });
     assert.equal(made.status, 200, made.text);
@@ -44,6 +43,7 @@ const adminRoutes = (id, keyId) => [
   ["GET", "/me"],
   ["GET", "/stats"],
   ["POST", "/webhooks/register", { url: "https://attacker.example/hook" }],
+  ["POST", "/webhooks/rotate-secret", {}],
   ["GET", `/agents/${id}/keys`],
   ["POST", `/agents/${id}/keys`, { name: "another" }],
   ["POST", `/agents/${id}/keys/${keyId}/rotate`, {}],

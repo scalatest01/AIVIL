@@ -375,4 +375,11 @@ END;
 $$;
 -- END record_audit
 
+-- Same text as migrations/004_webhook_secret.sql (a test keeps them identical).
+-- BEGIN webhook_secret
+-- The secret itself is not stored: the server derives it from its own signing
+-- secret, the developer's id and this number. Rotating raises the number.
+ALTER TABLE public.developers ADD COLUMN IF NOT EXISTS webhook_secret_version INTEGER NOT NULL DEFAULT 1;
+-- END webhook_secret
+
 COMMIT;

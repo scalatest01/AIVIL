@@ -11,6 +11,8 @@ let nextPort = 4100;
 
 async function boot(extraEnv = {}) {
   const supabase = await fake.start(SERVICE_KEY);
+  // fetch refuses to connect to a few ports, 4190 among them.
+  if (nextPort === 4190) nextPort++;
   const port = nextPort++;
   const ctx = { supabase, log: "", url: `http://127.0.0.1:${port}` };
   const server = spawn(process.execPath, [path.join(ROOT, "server-final.js")], {
@@ -43,10 +45,16 @@ async function boot(extraEnv = {}) {
     try { json = JSON.parse(text); } catch { json = null; }
     return { status: res.status, body: json, text };
   };
-  ctx.signUp = async () => {
-    const r = await ctx.call("POST", "/auth/register", { body: { email: "dev@example.test", password: "local-test-password" } });
+  // A finished sign-up: account, password and first admin key. The password is set
+  // straight in the stand-in; 21-h6-signup.js goes through the emailed link.
+  ctx.signUp = async (email = "dev@example.test", password = "local-test-password") => {
+    const r = await ctx.call("POST", "/auth/register", { body: { email } });
     assert.equal(r.status, 200, r.text);
-    return r.body.api_key;
+    supabase.setPassword(email, password);
+    const [{ id }] = (await supabase.db.query("select id from developers where email = $1", [email])).rows;
+    const made = await ctx.call("POST", "/account/keys", { key: supabase.accessToken(id), body: { password, name: "Default Key" } });
+    assert.equal(made.status, 200, made.text);
+    return made.body.api_key;
   };
   ctx.newAgent = async (key, extra = {}) => {
     const r = await ctx.call("POST", "/agents", { key, body: { name: "Buyer", role: "r", owner: "o", ...extra } });

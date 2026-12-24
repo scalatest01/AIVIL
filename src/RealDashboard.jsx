@@ -1420,7 +1420,7 @@ export default function RealDashboard() {
         </div>
         <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:10, padding:28 }}>
           <div style={{ fontFamily:"'Playfair Display',serif", fontSize:22, color:C.text, marginBottom:6 }}>Enter your API Key</div>
-          <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", marginBottom:20 }}>You received this when you signed up</div>
+          <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", marginBottom:20 }}>Use your admin key</div>
           <div style={{ marginBottom:16 }}>
             <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:5 }}>API KEY</div>
             <input type="text" value={keyInput} onChange={e=>setKeyInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&handleLogin()} placeholder="aivil_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
@@ -1434,13 +1434,13 @@ export default function RealDashboard() {
           </button>
           <div style={{ marginBottom:14 }}>
             <button onClick={()=>setManageKeys(!manageKeys)} style={{ background:"transparent", border:"none", color:C.textMid, cursor:"pointer", fontSize:10, padding:0, marginBottom:8, fontFamily:"'JetBrains Mono',monospace" }}>
-              {manageKeys ? "▲" : "▼"} Lost or revoked your key?
+              {manageKeys ? "▲" : "▼"} No key yet, or lost it?
             </button>
             {manageKeys && <AdminKeys/>}
           </div>
           <div style={{ background:C.goldDim, border:`1px solid ${C.gold}22`, borderRadius:5, padding:12, marginBottom:14 }}>
             <div style={{ fontSize:10, color:C.gold, fontFamily:"'JetBrains Mono',monospace", lineHeight:1.8 }}>
-              Don't have an API key? Sign up at{" "}<a href="/signup" style={{ color:C.gold }}>aivil-lake.vercel.app/signup</a>{" "}to get one instantly.
+              New here? <a href="/signup" style={{ color:C.gold }}>Sign up</a>, set your password from the email we send, then create your first key above.
             </div>
           </div>
           <div style={{ textAlign:"center", margin:"8px 0 12px" }}>

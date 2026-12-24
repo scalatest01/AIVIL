@@ -15,20 +15,13 @@ export default function DevPortal() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
-  const [copied, setCopied] = useState(false);
 
   const up = (k, v) => setForm(p => ({ ...p, [k]: v }));
   const reset = (m) => { setMode(m); setError(""); };
 
-  const copy = (text) => {
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
   const handleRegister = async () => {
-    if (!form.email || !form.password || !form.name) {
-      setError("Name, email and password are required");
+    if (!form.email || !form.name) {
+      setError("Name and email are required");
       return;
     }
     setLoading(true); setError("");
@@ -36,12 +29,11 @@ export default function DevPortal() {
       const res = await fetch(`${API}/auth/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ email: form.email, name: form.name, company: form.company }),
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error || "Registration failed"); return; }
-      setResult(data);
-      setMode("success");
+      setMode("check-email");
     } catch(e) {
       setError("Cannot connect to AIVIL server. Please try again.");
     } finally { setLoading(false); }
@@ -151,11 +143,10 @@ export default function DevPortal() {
         {mode === "register" && (
           <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: 32 }}>
             <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 24, color: C.text, marginBottom: 4 }}>Create account</div>
-            <div style={{ fontSize: 11, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", marginBottom: 28 }}>Get your AIVIL API key instantly</div>
+            <div style={{ fontSize: 11, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", marginBottom: 28 }}>We will email you a link to set your password</div>
             {inp("name", "YOUR NAME", "text", "Himanshu")}
             {inp("company", "COMPANY (OPTIONAL)", "text", "Acme Corp")}
             {inp("email", "EMAIL", "email", "you@company.com")}
-            {inp("password", "PASSWORD", "password", "Min 8 characters")}
             <ErrorBox/>
             <Btn label={loading ? "CREATING ACCOUNT…" : "CREATE ACCOUNT →"} onClick={handleRegister} disabled={loading}/>
             <div style={{ textAlign: "center", fontSize: 12, color: C.textDim, fontFamily: "'JetBrains Mono',monospace" }}>
@@ -185,7 +176,7 @@ export default function DevPortal() {
             <div style={{ fontSize: 40, marginBottom: 16 }}>📧</div>
             <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 24, color: C.green, marginBottom: 8 }}>Check your email</div>
             <div style={{ fontSize: 12, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", marginBottom: 24, lineHeight: 1.8 }}>
-              We sent a password reset link to<br/>
+              If it has an account, we sent a password reset link to<br/>
               <span style={{ color: C.text }}>{form.email}</span>
             </div>
             <span onClick={() => reset("login")} style={{ color: C.gold, cursor: "pointer", fontSize: 11, fontFamily: "'JetBrains Mono',monospace" }}>
@@ -194,61 +185,17 @@ export default function DevPortal() {
           </div>
         )}
 
-        {/* SUCCESS — show API key */}
-        {mode === "success" && result && (
-          <div style={{ background: C.card, border: `1px solid ${C.gold}44`, borderRadius: 10, padding: 32 }}>
-            <div style={{ textAlign: "center", marginBottom: 24 }}>
-              <div style={{ fontSize: 32, marginBottom: 12 }}>✓</div>
-              <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 24, color: C.green, marginBottom: 4 }}>Account created</div>
-              <div style={{ fontSize: 11, color: C.textDim, fontFamily: "'JetBrains Mono',monospace" }}>Welcome to AIVIL, {result.developer?.name}</div>
+        {/* AFTER SIGN-UP */}
+        {mode === "check-email" && (
+          <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: 32, textAlign: "center" }}>
+            <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 24, color: C.green, marginBottom: 8 }}>Check your email</div>
+            <div style={{ fontSize: 12, color: C.textMid, fontFamily: "'JetBrains Mono',monospace", marginBottom: 24, lineHeight: 1.8 }}>
+              We sent a link to <span style={{ color: C.text }}>{form.email}</span>. Open it to set your password, then sign in to the dashboard and create your API key.<br/><br/>
+              Nothing arrived? Use "Forgot password?" on the sign-in form.
             </div>
-            <div style={{ background: "#030508", border: `1px solid ${C.gold}33`, borderRadius: 6, padding: 16, marginBottom: 16 }}>
-              <div style={{ fontSize: 10, color: C.gold, fontFamily: "'JetBrains Mono',monospace", letterSpacing: 2, marginBottom: 10 }}>YOUR API KEY</div>
-              <div style={{ fontSize: 11, color: C.text, fontFamily: "'JetBrains Mono',monospace", wordBreak: "break-all", lineHeight: 1.6, marginBottom: 12 }}>
-                {result.api_key}
-              </div>
-              <button onClick={() => copy(result.api_key)} style={{ background: copied ? `${C.green}22` : C.goldDim, border: `1px solid ${copied ? C.green : C.gold}44`, borderRadius: 4, color: copied ? C.green : C.gold, padding: "7px 16px", cursor: "pointer", fontSize: 10, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace" }}>
-                {copied ? "✓ COPIED" : "COPY KEY"}
-              </button>
-            </div>
-            <div style={{ background: "rgba(255,59,92,0.06)", border: "1px solid rgba(255,59,92,0.2)", borderRadius: 5, padding: 12, marginBottom: 24 }}>
-              <div style={{ fontSize: 11, color: C.red, fontFamily: "'JetBrains Mono',monospace", lineHeight: 1.7 }}>
-                ⚠ Save this key now. It will not be shown again.
-              </div>
-            </div>
-            <div style={{ background: "#030508", border: `1px solid ${C.border}`, borderRadius: 6, padding: 16, marginBottom: 20 }}>
-              <div style={{ fontSize: 10, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", letterSpacing: 2, marginBottom: 10 }}>QUICK START</div>
-              <pre style={{ fontSize: 11, color: "#4fc3f7", fontFamily: "'JetBrains Mono',monospace", lineHeight: 1.8, overflowX: "auto" }}>{`npm install aivil
-
-const AIVIL = require('aivil')
-const aivil = new AIVIL({ 
-  apiKey: "${result.api_key?.slice(0, 20)}..." 
-})
-
-const { agent } = await aivil.createAgent({
-  name: "My Agent",
-  role: "Procurement",
-  owner: "My Company",
-  jurisdiction: "Delaware_USA",
-  policy: { spending_limit: 100 }
-})
-
-const verdict = await aivil.audit(agent.id, {
-  type: "purchase", amount: 30,
-  domain: "openai.com",
-  description: "Buy API credits"
-})
-
-console.log(verdict.status) // APPROVED`}</pre>
-            </div>
-            <div style={{ display: "flex", gap: 10 }}>
-              <a href="https://aivildev.com/app" style={{ flex: 1, background: C.gold, border: "none", borderRadius: 5, color: C.bg, padding: "11px", cursor: "pointer", fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, textAlign: "center", textDecoration: "none" }}>
-                OPEN DASHBOARD →
-              </a>
-              <a href="https://aivildev.com/docs" style={{ background: "transparent", border: `1px solid ${C.border}`, borderRadius: 5, color: C.textMid, padding: "11px 20px", cursor: "pointer", fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", textDecoration: "none" }}>
-                DOCS
-              </a>
-            </div>
+            <span onClick={() => reset("login")} style={{ color: C.gold, cursor: "pointer", fontSize: 11, fontFamily: "'JetBrains Mono',monospace" }}>
+              ← Back to sign in
+            </span>
           </div>
         )}
 

@@ -29,18 +29,6 @@ async function send(to, subject, html) {
   }
 }
 
-// The API key is deliberately left out: it is shown once at sign-up,
-// and a copy in an inbox would be easy to leak.
-function sendWelcomeEmail(to, name) {
-  return send(
-    to,
-    "Welcome to AIVIL",
-    `<p>Hi ${escapeHtml(name || "there")},</p>
-     <p>Your AIVIL account is ready. Keep the API key you were shown at sign-up somewhere safe.</p>
-     <p><a href="${SITE}/docs">Read the docs</a> to register your first agent.</p>`
-  );
-}
-
 function sendRogueAlert(to, agentName, agentId) {
   return send(
     to,
@@ -50,4 +38,4 @@ function sendRogueAlert(to, agentName, agentId) {
   );
 }
 
-module.exports = { sendWelcomeEmail, sendRogueAlert };
+module.exports = { sendRogueAlert };

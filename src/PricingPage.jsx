@@ -23,7 +23,7 @@ const FAQS = [
   },
   {
     q: "Do you store my private keys?",
-    a: "Never. Private keys are generated per agent and returned to you once. AIVIL only stores the public key. You are responsible for securing your private key."
+    a: "Never. You create your own key pair and give AIVIL only the public key. You are responsible for securing your private key."
   },
   {
     q: "What is coming next?",

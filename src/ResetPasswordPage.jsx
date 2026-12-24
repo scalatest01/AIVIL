@@ -100,7 +100,8 @@ export default function ResetPasswordPage() {
             <div style={{ fontSize: 40, marginBottom: 16 }}>✓</div>
             <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 24, color: C.green, marginBottom: 8 }}>Password updated</div>
             <div style={{ fontSize: 12, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", marginBottom: 24, lineHeight: 1.8 }}>
-              Your password has been successfully updated.
+              Your password has been successfully updated.<br/>
+              No API key yet? Choose "No key yet, or lost it?" on the dashboard sign-in screen to create one.
             </div>
             <a href="/app" style={{ background: C.gold, color: C.bg, padding: "10px 24px", borderRadius: 4, fontSize: 10, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, textDecoration: "none" }}>
               GO TO DASHBOARD →

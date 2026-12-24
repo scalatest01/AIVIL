@@ -68,16 +68,25 @@ async function main() {
     await step("database reachable", async () => {
       assert.equal((await call("GET", "/test")).body.db, "connected");
     });
-    await step("sign up", async () => {
-      const r = await call("POST", "/auth/register", { body: account });
+    await step("sign up gives no API key", async () => {
+      const r = await call("POST", "/auth/register", { body: { email: account.email, name: account.name } });
       assert.equal(r.status, 200, JSON.stringify(r.body));
-      key = r.body.api_key;
-      assert.ok(key, "no API key returned");
+      assert.equal(r.body.api_key, undefined);
+      assert.equal(supabase.mail.length, 1, "no password email sent");
+    });
+    await step("set a password from the emailed link", async () => {
+      const token = supabase.accessToken(supabase.mail[0].userId, "recovery");
+      const r = await call("POST", "/auth/update-password", { body: { token, password: account.password } });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
     });
     await step("log in", async () => {
       const r = await call("POST", "/auth/login", { body: account });
       assert.equal(r.status, 200, JSON.stringify(r.body));
       assert.equal(r.body.developer.email, account.email);
+      const made = await call("POST", "/account/keys", { key: r.body.token, body: { password: account.password } });
+      assert.equal(made.status, 200, JSON.stringify(made.body));
+      key = made.body.api_key;
+      assert.ok(key, "no API key returned");
     });
     await step("register an agent", async () => {
       const r = await call("POST", "/agents", { key, body: { name: "Buyer", role: "Procurement", owner: "Test Co" } });

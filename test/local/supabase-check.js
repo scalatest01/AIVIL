@@ -165,6 +165,7 @@ async function main(cfg) {
   const migration = fs.readFileSync(path.join(ROOT, "migrations", "001_record_audit.sql"), "utf8");
   const keyMigration = fs.readFileSync(path.join(ROOT, "migrations", "002_agent_keys.sql"), "utf8");
   const adminMigration = fs.readFileSync(path.join(ROOT, "migrations", "003_admin_key_rotation.sql"), "utf8");
+  const webhookMigration = fs.readFileSync(path.join(ROOT, "migrations", "004_webhook_secret.sql"), "utf8");
 
   // The server is started and its address checked before anything is written.
   const port = 4800 + crypto.randomInt(100);
@@ -217,6 +218,8 @@ async function main(cfg) {
     await check("agent key migration applies a second time", () => psql(keyMigration).then(() => ""));
     await check("admin key migration applies", () => psql(adminMigration).then(() => ""));
     await check("admin key migration applies a second time", () => psql(adminMigration).then(() => ""));
+    await check("webhook migration applies", () => psql(webhookMigration).then(() => ""));
+    await check("webhook migration applies a second time", () => psql(webhookMigration).then(() => ""));
   }
 
   await check("function security settings and EXECUTE permissions", async () => {
@@ -258,11 +261,29 @@ async function main(cfg) {
       const email = `${crypto.randomBytes(6).toString("hex")}@aivil-check.test`;
       const password = crypto.randomBytes(18).toString("base64url");
       redactor.add(password);
-      const r = await call("POST", "/auth/register", null, { email, password });
-      redactor.add(r.body?.api_key);
+      const r = await call("POST", "/auth/register", null, { email });
       assert.equal(r.status, 200, r.text);
+      assert.equal(r.body.api_key, undefined, "sign-up returned an API key");
       const [{ id }] = await query(`select id from public.developers where email = '${email}'`);
-      return { email, password, id, key: r.body.api_key };
+      // Nobody reads mail here, so ask for the same kind of link with the service key
+      // and open it. This also shows that the server accepts a real recovery session.
+      const { createClient } = require("@supabase/supabase-js");
+      const client = () => createClient(target.apiUrl, cfg.TEST_SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+      const link = await client().auth.admin.generateLink({ type: "recovery", email });
+      assert.ifError(link.error);
+      const opened = await client().auth.verifyOtp({ type: "recovery", token_hash: link.data.properties.hashed_token });
+      assert.ifError(opened.error);
+      redactor.add(opened.data.session.access_token);
+      redactor.add(opened.data.session.refresh_token);
+      const set = await call("POST", "/auth/update-password", null, { token: opened.data.session.access_token, password });
+      assert.equal(set.status, 200, set.text);
+      const login = await call("POST", "/auth/login", null, { email, password });
+      redactor.add(login.body?.token);
+      assert.equal(login.status, 200, login.text);
+      const made = await call("POST", "/account/keys", login.body.token, { password });
+      redactor.add(made.body?.api_key);
+      assert.equal(made.status, 200, made.text);
+      return { email, password, id, key: made.body.api_key };
     };
     const agent = async (dev) => {
       const r = await call("POST", "/agents", dev.key, {

@@ -24,6 +24,7 @@ async function start(serviceKey) {
   const jsonColumns = new Set(rows.map((r) => `${r.table_name}.${r.column_name}`));
   const users = new Map(); // email -> { id, email, password }
   const expired = new Set(); // ids of users whose session has run out
+  const mail = []; // password emails that would have been sent
   // Shaped like Supabase's access token: "amr" says how the session was opened.
   // The signature is not real; the stand-in checks nothing but the user id.
   const accessToken = (id, method = "password", ageSeconds = 0) => `stand-in.${Buffer.from(JSON.stringify({
@@ -112,12 +113,20 @@ async function start(serviceKey) {
     return { status: req.method === "POST" ? 201 : 200, data };
   }
 
+  const links = new Map(); // unopened emailed links: token hash to user
+
   function auth(req, url, body) {
     if (req.method === "POST" && url.pathname === "/auth/v1/admin/users") {
       if (users.has(body.email)) return { status: 422, data: { msg: "User already registered" } };
       const user = { id: crypto.randomUUID(), email: body.email };
       users.set(body.email, { ...user, password: body.password });
       return { status: 200, data: user };
+    }
+    // Like Supabase, the answer is the same whether or not the account exists.
+    if (req.method === "POST" && url.pathname === "/auth/v1/recover") {
+      const user = users.get(body.email);
+      if (user) mail.push({ email: user.email, userId: user.id, redirectTo: url.searchParams.get("redirect_to") });
+      return { status: 200, data: {} };
     }
     if (req.method === "POST" && url.pathname === "/auth/v1/token") {
       const user = users.get(body.email);
@@ -126,6 +135,25 @@ async function start(serviceKey) {
       }
       return { status: 200, data: {
         access_token: accessToken(user.id), refresh_token: "unused", token_type: "bearer",
+        expires_in: 3600, user: { id: user.id, email: user.email },
+      } };
+    }
+    // The harness asks for a recovery link with the service key, then opens it. The
+    // link works once, and the session it opens came from email, not a password.
+    if (req.method === "POST" && url.pathname === "/auth/v1/admin/generate_link") {
+      if (req.headers.authorization !== `Bearer ${serviceKey}`) return { status: 401, data: { msg: "not the service role" } };
+      const user = users.get(body.email);
+      if (!user) return { status: 404, data: { msg: "User not found" } };
+      const hash = crypto.randomBytes(24).toString("hex");
+      links.set(hash, user);
+      return { status: 200, data: { id: user.id, email: user.email, action_link: "unused", hashed_token: hash, verification_type: body.type } };
+    }
+    if (req.method === "POST" && url.pathname === "/auth/v1/verify") {
+      const user = links.get(body.token_hash);
+      if (!user) return { status: 403, data: { msg: "Email link is invalid or has expired" } };
+      links.delete(body.token_hash);
+      return { status: 200, data: {
+        access_token: accessToken(user.id, "otp"), refresh_token: "unused", token_type: "bearer",
         expires_in: 3600, user: { id: user.id, email: user.email },
       } };
     }
@@ -194,7 +222,11 @@ async function start(serviceKey) {
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 
-  return { url: `http://127.0.0.1:${server.address().port}`, db, errors, fail, expired, accessToken, close: () => server.close() };
+  // What the owner of the mailbox does with the emailed link, without the server.
+  const setPassword = (email, password) => { users.get(email).password = password; };
+  const passwordOf = (email) => users.get(email)?.password;
+
+  return { url: `http://127.0.0.1:${server.address().port}`, db, errors, fail, expired, accessToken, mail, setPassword, passwordOf, close: () => server.close() };
 }
 
 module.exports = { start };

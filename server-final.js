@@ -1,8 +1,9 @@
 require("dotenv").config();
-const { sendRogueAlert, sendWelcomeEmail } = require("./email");
+const { sendRogueAlert } = require("./email");
 
 const express = require("express");
 const cors    = require("cors");
+const webhooks = require("./webhooks");
 const crypto  = require("crypto");
 const { subtle } = crypto.webcrypto;
 const { createClient } = require("@supabase/supabase-js");
@@ -250,19 +251,23 @@ const storedPolicyUsable = (policy) =>
     (f) => policy[f] === undefined || policy[f] === null || (Array.isArray(policy[f]) && policy[f].every((x) => typeof x === "string")));
 
 // ─── WEBHOOK FIRE (must be before audit route) ────────────────────────────────
+// Migration 004 adds developers.webhook_secret_version. Without it audits carry
+// on, and only the webhook features fail.
+const WEBHOOKS_NEED_MIGRATION = "Webhooks need migrations/004_webhook_secret.sql to be run on the database";
+// Postgres and Supabase's API word this differently; both name the column.
+const missingSecretColumn = (error) => /webhook_secret_version.*(does not exist|schema cache)/.test(error?.message || "");
+const webhookSecret = (developerId, version) => webhooks.deriveSecret(SIGNING_SECRET, developerId, version);
+
 const fireWebhook = async (developerId, event, data) => {
   try {
-    const { data: dev } = await supabase.from("developers").select("webhook_url, webhook_events").eq("id", developerId).single();
+    const { data: dev, error } = await supabase.from("developers")
+      .select("webhook_url, webhook_events, webhook_secret_version").eq("id", developerId).single();
+    if (missingSecretColumn(error)) return console.error(`Webhook not sent: ${WEBHOOKS_NEED_MIGRATION}`);
+    must({ error });
     if (!dev?.webhook_url) return;
     if (dev.webhook_events && !dev.webhook_events.includes(event)) return;
-    await fetch(dev.webhook_url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-AIVIL-Event": event },
-      body: JSON.stringify({ event, data, timestamp: new Date().toISOString() }),
-      signal: AbortSignal.timeout(5000),
-      redirect: "error", // a redirect could point at an internal address
-    }).catch(e => console.error("Webhook failed:", e.message));
-  } catch (e) { console.error("Webhook error:", e.message); }
+    await webhooks.deliver({ url: dev.webhook_url, secret: webhookSecret(developerId, dev.webhook_secret_version), event, data });
+  } catch (e) { console.error(`Webhook failed (developer ${developerId}, ${event}):`, e.message); }
 };
 
 // ─── AUTH MIDDLEWARE ──────────────────────────────────────────────────────────
@@ -341,38 +346,39 @@ app.get("/test", async (req, res) => {
 });
 
 // ─── AUTH ─────────────────────────────────────────────────────────────────────
+// Emails the link that sets a password. Failures are only logged: an answer that
+// differed would show which addresses have accounts.
+const sendPasswordLink = async (email) => {
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: "https://aivildev.com/reset-password" });
+  if (error) console.error("Password email failed:", error.message);
+};
+
+// Sign-up gives out nothing usable: no API key, and a password nobody knows.
+// Whoever controls the mailbox sets the password from the emailed link, signs in
+// and creates a key with POST /account/keys.
 app.post("/auth/register", registerLimiter, authLimiter, async (req, res) => {
-  const { email, password, name, company } = req.body;
-  if (!email || !password) return res.status(400).json({ error: "Email and password required" });
-  if (!validStr(email, 200) || !validStr(password, 128)) return res.status(400).json({ error: "Invalid input" });
+  const { email, name, company } = req.body;
+  if (!validStr(email, 200)) return badRequest(res, "Email required");
   if (!optionalStr(name, 200) || !optionalStr(company, 200)) return badRequest(res, "name and company must be text of up to 200 characters");
-  if (password.length < 8) return badRequest(res, "Password must be at least 8 characters");
 
+  const password = crypto.randomBytes(32).toString("base64url");
   const { data: authData, error: authError } = await supabase.auth.admin.createUser({ email, password, email_confirm: true });
-  if (authError) {
+  if (authError && !/already/i.test(authError.message)) {
     console.error("Sign-up failed:", authError.message);
-    const exists = /already/i.test(authError.message);
-    return res.status(400).json({ error: exists ? "An account with this email already exists" : "Could not create the account" });
+    return res.status(400).json({ error: "Could not create the account" });
   }
 
-  const { data: dev, error: devError } = await supabase.from("developers").insert({ id: authData.user.id, email, name, company }).select().single();
-  if (devError) {
-    await supabase.auth.admin.deleteUser(authData.user.id).catch(() => {});
-    throw new Error(`Developer insert failed: ${devError.message}`);
+  // An address that already has an account gets the same email and answer.
+  if (!authError) {
+    const { error: devError } = await supabase.from("developers").insert({ id: authData.user.id, email, name, company });
+    if (devError) {
+      await supabase.auth.admin.deleteUser(authData.user.id).catch(() => {});
+      throw new Error(`Developer insert failed: ${devError.message}`);
+    }
   }
+  await sendPasswordLink(email);
 
-  const { key, hash, prefix } = generateApiKey();
-  const { error: keyError } = await supabase.from("api_keys").insert({ developer_id: dev.id, key_hash: hash, key_prefix: prefix, name: "Default Key" });
-  if (keyError) throw new Error(`API key insert failed: ${keyError.message}`);
-
-  try { sendWelcomeEmail(email, name, key); } catch (e) { console.error("Welcome email failed:", e.message); }
-
-  res.set("Cache-Control", "no-store").json({
-    success: true,
-    developer: { id: dev.id, email: dev.email, name: dev.name },
-    api_key: key,
-    message: "Save your API key — it will not be shown again",
-  });
+  res.json({ success: true, message: "Check your email for a link to set your password" });
 });
 
 app.post("/auth/login", authLimiter, async (req, res) => {
@@ -390,12 +396,8 @@ app.post("/auth/login", authLimiter, async (req, res) => {
 app.post("/auth/reset-password", authLimiter, async (req, res) => {
   const { email } = req.body;
   if (!validStr(email, 200)) return badRequest(res, "Email required");
-  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: "https://aivildev.com/reset-password" });
-  if (error) {
-    console.error("Password reset email failed:", error.message);
-    return res.status(400).json({ error: "Could not send the reset email" });
-  }
-  res.json({ success: true, message: "Password reset email sent" });
+  await sendPasswordLink(email);
+  res.json({ success: true, message: "If that address has an account, a password reset email is on its way" });
 });
 
 // getUser has already checked the token's signature, so its claims can be read.
@@ -415,26 +417,59 @@ app.post("/auth/update-password", authLimiter, async (req, res) => {
   if (!token || !password) return res.status(400).json({ error: "token and password required" });
   if (!validStr(token, 4096) || !validStr(password, 128)) return badRequest(res, "Invalid input");
   if (password.length < 8) return res.status(400).json({ error: "Password must be at least 8 characters" });
-  const userId = (await supabase.auth.getUser(token))?.data?.user?.id;
+  const user = (await supabase.auth.getUser(token))?.data?.user;
+  const userId = user?.id;
   if (!userId) return res.status(401).json({ error: "This reset link is invalid or has expired" });
   if (!fromEmailedLink(token)) return res.status(403).json({ error: "Use the link in a password reset email to set a new password" });
-  const { error } = await supabase.auth.admin.updateUserById(userId, { password });
+  // The emailed link has just proved the address, so it is also confirmed.
+  const { error } = await supabase.auth.admin.updateUserById(userId, { password, email_confirm: true });
   if (error) {
     console.error("Password update failed:", error.message);
     return res.status(400).json({ error: "Could not update the password" });
   }
+  // A login made outside sign-up has no developer account yet.
+  const { data: dev } = must(await supabase.from("developers").select("id").eq("id", userId).single());
+  if (!dev) must(await supabase.from("developers").insert({ id: userId, email: user.email }));
   res.json({ success: true, message: "Password updated" });
 });
 
 // ─── AGENTS ───────────────────────────────────────────────────────────────────
+// Only the public half of a P-256 key is ever stored or shown. These standard
+// labels are accepted and dropped. Anything else, above all "d" (the private
+// key), makes the whole key unusable.
+const JWK_LABELS = new Set(["key_ops", "ext", "alg", "kid", "use"]);
+const publicJwk = (jwk) => {
+  if (!isObject(jwk)) return null;
+  const { kty, crv, x, y, ...rest } = jwk;
+  if (kty !== "EC" || crv !== "P-256" || Object.keys(rest).some((k) => !JWK_LABELS.has(k))) return null;
+  if (![x, y].every((v) => typeof v === "string" && /^[A-Za-z0-9_-]{43}$/.test(v))) return null;
+  try { crypto.createPublicKey({ key: { kty, crv, x, y }, format: "jwk" }); } catch { return null; } // not on the curve
+  return { kty, crv, x, y };
+};
+
+// Every agent row leaves through this, so a row stored before the check above
+// cannot show a private key. public_key holds a PEM key or a JWK as text.
+const publicKeyText = (text) => {
+  if (typeof text !== "string") return "";
+  if (/^-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=\n]+-----END PUBLIC KEY-----\n?$/.test(text)) return text;
+  let jwk = null;
+  try { jwk = publicJwk(JSON.parse(text)); } catch {}
+  return jwk ? JSON.stringify(jwk) : "";
+};
+const shownAgent = (agent) => ({ ...agent, public_key: publicKeyText(agent.public_key), public_key_jwk: publicJwk(agent.public_key_jwk) });
+
 app.post("/agents", requireApiKey, async (req, res) => {
-  const { name, role, owner, purpose, jurisdiction, policy, public_key_jwk, public_key_hex } = req.body;
+  const { name, role, owner, purpose, jurisdiction, policy, public_key_jwk: sentJwk, public_key_hex } = req.body;
   if (!name || !role || !owner) return res.status(400).json({ error: "name, role, and owner required" });
   if (!validStr(name, 100) || !validStr(role, 100) || !validStr(owner, 100)) return res.status(400).json({ error: "name, role, owner must be 1–100 characters" });
   if (!optionalStr(purpose, 1000)) return res.status(400).json({ error: "purpose must be under 1000 characters" });
   if (!optionalStr(jurisdiction, 64)) return badRequest(res, "jurisdiction must be text of up to 64 characters");
   if (!optionalStr(public_key_hex, 500)) return badRequest(res, "public_key_hex must be text");
-  if (public_key_jwk !== undefined && public_key_jwk !== null && !isObject(public_key_jwk)) return badRequest(res, "public_key_jwk must be an object");
+  // A compressed or uncompressed point. A bare private key (64 hex digits) is neither.
+  if (public_key_hex && !/^(0[23][0-9a-f]{64}|04[0-9a-f]{128})$/i.test(public_key_hex)) return badRequest(res, "public_key_hex must be a P-256 public key point in hex. If you sent a private key, treat it as exposed and make a new key pair.");
+  if (sentJwk !== undefined && sentJwk !== null && !isObject(sentJwk)) return badRequest(res, "public_key_jwk must be an object");
+  const public_key_jwk = sentJwk ? publicJwk(sentJwk) : null;
+  if (sentJwk && !public_key_jwk) return badRequest(res, "public_key_jwk must be a P-256 public key: kty \"EC\", crv \"P-256\", x and y, and never the private field d. If you sent a private key, treat it as exposed and make a new key pair.");
 
   const invalidPolicy = policy === undefined ? null : policyError(policy);
   if (invalidPolicy) return badRequest(res, invalidPolicy);
@@ -516,7 +551,7 @@ app.get("/agents", requireApiKey, async (req, res) => {
   if (req.isDemo) return res.json({ success: true, demo: true, agents: DEMO_AGENTS });
   const { data: agents, error } = await supabase.from("agents").select("*").eq("developer_id", req.developerId).order("born_at", { ascending: false });
   if (error) throw new Error(`Agent list failed: ${error.message}`);
-  res.json({ success: true, agents, count: agents.length });
+  res.json({ success: true, agents: agents.map(shownAgent), count: agents.length });
 });
 
 app.get("/agents/name/:name", requireApiKey, async (req, res) => {
@@ -528,11 +563,11 @@ app.get("/agents/name/:name", requireApiKey, async (req, res) => {
   // or not such an agent exists.
   if (req.keyAgentId) {
     const { data: own } = must(await supabase.from("agents").select("*").eq("developer_id", req.developerId).eq("id", req.keyAgentId).single());
-    return own?.name === req.params.name ? res.json({ success: true, agent: own }) : agentKeyForbidden(res);
+    return own?.name === req.params.name ? res.json({ success: true, agent: shownAgent(own) }) : agentKeyForbidden(res);
   }
   const { data: agent } = must(await supabase.from("agents").select("*").eq("developer_id", req.developerId).eq("name", req.params.name).limit(1).single());
   if (!agent) return res.status(404).json({ error: "Agent not found" });
-  res.json({ success: true, agent });
+  res.json({ success: true, agent: shownAgent(agent) });
 });
 
 app.get("/agents/:id", requireApiKey, async (req, res) => {
@@ -542,7 +577,7 @@ app.get("/agents/:id", requireApiKey, async (req, res) => {
   }
   const { data: agent } = must(await supabase.from("agents").select("*").eq("id", req.params.id).eq("developer_id", req.developerId).single());
   if (!agent) return res.status(404).json({ error: "Agent not found" });
-  res.json({ success: true, agent });
+  res.json({ success: true, agent: shownAgent(agent) });
 });
 
 app.patch("/agents/:id/policy", requireApiKey, async (req, res) => {
@@ -1030,7 +1065,7 @@ app.get("/verify/:agentId", async (req, res) => {
     verified: true, agent_id: agent.id, did: agent.did,
     name: agent.name, role: agent.role, owner: agent.owner,
     status: agent.status, trust_score: agent.trust_score,
-    born_at: agent.born_at, public_key: agent.public_key,
+    born_at: agent.born_at, public_key: publicKeyText(agent.public_key),
     registry_url: `${REGISTRY_BASE}/agent/${agent.id}`,
     birth_hash: agent.birth_hash, jurisdiction: agent.jurisdiction,
     verified_by: "AIVIL Registry", verified_at: new Date().toISOString(),
@@ -1103,26 +1138,47 @@ app.post("/webhooks/stripe", async (req, res) => {
 });
 
 // ─── WEBHOOK REGISTRATION ─────────────────────────────────────────────────────
+const webhooksUnavailable = (res) => {
+  console.error(WEBHOOKS_NEED_MIGRATION);
+  return res.status(503).json({ error: WEBHOOKS_NEED_MIGRATION, code: "WEBHOOKS_UNAVAILABLE" });
+};
+const sendWebhookSecret = (res, developerId, version, extra) => {
+  res.set("Cache-Control", "no-store");
+  res.json({ success: true, ...extra, signing_secret: webhookSecret(developerId, version) });
+};
+
 app.post("/webhooks/register", requireApiKey, async (req, res) => {
   const { url, events } = req.body;
   if (!url || !validStr(url, 500)) return res.status(400).json({ error: "Valid url required" });
   if (events !== undefined && !(Array.isArray(events) && events.length <= 20 && events.every((e) => validStr(e, 64)))) {
     return badRequest(res, "events must be a list of event names");
   }
-  let parsed;
-  try { parsed = new URL(url); } catch { return res.status(400).json({ error: "url is not valid" }); }
-  if (parsed.protocol !== "https:") return res.status(400).json({ error: "Webhook URL must use HTTPS" });
-  const h = parsed.hostname.toLowerCase();
-  const blocked = ["localhost","127.","0.0.0.0","10.","192.168.","169.254.","::1","[::1]"];
-  if (blocked.some(b => h === b || h.startsWith(b))) return res.status(400).json({ error: "Webhook URL cannot be an internal address" });
-  const safePorts = ["", "443", "80", "8080", "8443"];
-  if (!safePorts.includes(parsed.port)) return res.status(400).json({ error: "Webhook URL uses a non-standard port" });
+  const { error: urlError } = webhooks.checkWebhookUrl(url);
+  if (urlError) return badRequest(res, urlError);
 
-  must(await supabase.from("developers").update({
+  // One statement: without the new column nothing is changed.
+  const result = await supabase.from("developers").update({
     webhook_url: url,
     webhook_events: events || ["agent.suspended", "audit.blocked"],
-  }).eq("id", req.developerId));
-  res.json({ success: true, message: "Webhook registered", url });
+  }).eq("id", req.developerId).select("webhook_secret_version");
+  if (missingSecretColumn(result.error)) return webhooksUnavailable(res);
+  const { data } = must(result);
+  if (!data?.length) return res.status(404).json({ error: "Developer not found" });
+  sendWebhookSecret(res, req.developerId, data[0].webhook_secret_version, { message: "Webhook registered", url });
+});
+
+// The old secret stops signing at once.
+app.post("/webhooks/rotate-secret", requireApiKey, async (req, res) => {
+  const current = await supabase.from("developers").select("webhook_secret_version").eq("id", req.developerId).single();
+  if (missingSecretColumn(current.error)) return webhooksUnavailable(res);
+  const version = must(current).data?.webhook_secret_version;
+  if (!version) return res.status(404).json({ error: "Developer not found" });
+  // Only from the version just read, so two rotations cannot both report success.
+  const { data } = must(await supabase.from("developers").update({ webhook_secret_version: version + 1 })
+    .eq("id", req.developerId).eq("webhook_secret_version", version).select("webhook_secret_version"));
+  if (!data?.length) return res.status(409).json({ error: "The secret was just rotated by another request. Try again." });
+  console.log(`Webhook secret rotated: developer=${req.developerId}`);
+  sendWebhookSecret(res, req.developerId, data[0].webhook_secret_version, { message: "Webhook secret rotated" });
 });
 
 // ─── ERRORS ───────────────────────────────────────────────────────────────────
@@ -1130,7 +1186,9 @@ app.post("/webhooks/register", requireApiKey, async (req, res) => {
 app.use((err, req, res, next) => {
   const status = err.status >= 400 && err.status < 500 ? err.status : 500;
   const requestId = crypto.randomUUID();
-  console.error(`[${requestId}] ${req.method} ${req.path} failed:`, status === 500 ? err.stack || err : err.message);
+  // A JSON parse error quotes the body, which can hold a private key or password.
+  const detail = err.type === "entity.parse.failed" ? "Invalid JSON" : status === 500 ? err.stack || err : err.message;
+  console.error(`[${requestId}] ${req.method} ${req.path} failed:`, detail);
   if (res.headersSent) return next(err);
   const message = err.expose && typeof err.expose === "string" ? err.expose
     : status === 500 ? "Internal server error"

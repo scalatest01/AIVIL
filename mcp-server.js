@@ -136,15 +136,46 @@ const TOOLS = [
   },
 ];
 
+// ─── ARGUMENT CHECKS ──────────────────────────────────────────────────────────
+// Arguments come from a model, so they are untrusted. Some become part of an API
+// URL, where "/", "?", "#" or ".." would turn one action into another.
+// Every ID AIVIL has issued, and the demo IDs, is "AGT-" then letters, digits or "-".
+const AGENT_ID = /^AGT-[A-Za-z0-9_-]{1,60}$/;
+
+// Returns what is wrong with the arguments of a tool, or null.
+const argumentError = (tool, args, key) => {
+  const takes = tool.inputSchema.properties;
+  if (key !== undefined && !(typeof key === "string" && /^[\x21-\x7e]{1,4096}$/.test(key))) {
+    return "api_key must be text without spaces or control characters";
+  }
+  if (takes.agent_id && !(typeof args.agent_id === "string" && AGENT_ID.test(args.agent_id))) {
+    return "agent_id must look like AGT-XXXXXXXX";
+  }
+  // The name goes into a URL here. "." and ".." change the path even when encoded.
+  if (tool.name === "aivil_get_or_create" &&
+      !(typeof args.name === "string" && args.name.length >= 1 && args.name.length <= 100 && args.name !== "." && args.name !== "..")) {
+    return 'name must be 1 to 100 characters, and not "." or ".."';
+  }
+  if (takes.limit && args.limit != null && !(Number.isInteger(args.limit) && args.limit >= 1 && args.limit <= 50)) {
+    return "limit must be a whole number from 1 to 50";
+  }
+  return null;
+};
+
 // ─── TOOL EXECUTOR ────────────────────────────────────────────────────────────
 const executeTool = async (toolName, args) => {
-  const key = args.api_key;
-
   try {
+    // Spaces around a pasted key are dropped, as fetch would drop them.
+    const key = typeof args.api_key === "string" ? args.api_key.trim() : args.api_key ?? undefined;
+    const tool = TOOLS.find((t) => t.name === toolName);
+    const invalid = tool && argumentError(tool, args, key);
+    if (invalid) return { error: invalid };
+    const agentId = tool?.inputSchema.properties.agent_id && encodeURIComponent(args.agent_id);
+
     switch (toolName) {
 
       case "aivil_audit": {
-        const result = await aivilCall("POST", `/agents/${args.agent_id}/audit`, {
+        const result = await aivilCall("POST", `/agents/${agentId}/audit`, {
   action: {
     type:        args.action_type,
     // Sent exactly as given. The API refuses a missing or bad amount.
@@ -156,8 +187,12 @@ const executeTool = async (toolName, args) => {
 
         if (result.error) return { error: result.error };
 
-        const v = result.verdict || result;
-        const status = v.status || v.verdict || v;
+        const v = result.verdict;
+        const status = v?.status;
+        // Anything else is not an audit answer, and must not be passed on as one.
+        if (!["APPROVED", "ESCALATE", "BLOCKED"].includes(status)) {
+          return { error: "The AIVIL API did not return a verdict. Do not proceed." };
+        }
         const reason = v.reason || result.reason;
         const flags  = v.flags  || result.flags || [];
         return {
@@ -166,7 +201,7 @@ const executeTool = async (toolName, args) => {
           reason:         reason,
           flags:          flags,
           trust_score:    v.trust_score    || result.trust_score,
-          agent_registry: v.agent_registry || ('https://aivildev.com/agent/' + args.agent_id),
+          agent_registry: v.agent_registry || ('https://aivildev.com/agent/' + agentId),
           signature:      v.signature      || result.signature,
           audit_id:       v.audit_id       || result.audit_id,
           message: v.demo ? v.message
@@ -252,7 +287,7 @@ const executeTool = async (toolName, args) => {
       }
 
       case "aivil_get_agent": {
-        const result = await aivilCall("GET", `/agents/${args.agent_id}`, null, key);
+        const result = await aivilCall("GET", `/agents/${agentId}`, null, key);
         if (result.error) return { error: result.error };
         const agent = result.agent || {};
         return {
@@ -270,7 +305,7 @@ const executeTool = async (toolName, args) => {
 
       case "aivil_audit_log": {
         const limit = args.limit || 10;
-        const result = await aivilCall("GET", `/agents/${args.agent_id}/audit?limit=${limit}`, null, key);
+        const result = await aivilCall("GET", `/agents/${agentId}/audit?limit=${limit}`, null, key);
         if (result.error) return { error: result.error };
         const logs = result.logs || result.audits || [];
         return {
@@ -289,8 +324,9 @@ const executeTool = async (toolName, args) => {
       }
 
       case "aivil_verify_agent": {
-        const result = await aivilCall("GET", `/verify/${args.agent_id}`, null, null);
+        const result = await aivilCall("GET", `/verify/${agentId}`, null, null);
         if (result.error) return { error: result.error };
+        if (result.verified !== true) return { error: "The agent could not be verified" };
         return {
           agent_id:    result.agent_id,
           name:        result.name,
@@ -300,12 +336,12 @@ const executeTool = async (toolName, args) => {
           did:         result.did,
           birth_hash:  result.birth_hash,
           verified:    true,
-          profile_url: `https://aivildev.com/agent/${args.agent_id}`,
+          profile_url: `https://aivildev.com/agent/${agentId}`,
         };
       }
 
       case "aivil_suspend_agent": {
-        const result = await aivilCall("POST", `/agents/${args.agent_id}/suspend`, { reason: args.reason }, key);
+        const result = await aivilCall("POST", `/agents/${agentId}/suspend`, { reason: args.reason }, key);
         if (result.error) return { error: result.error };
         return { success: true, message: `Agent ${args.agent_id} suspended. Reason: ${args.reason}` };
       }
@@ -317,7 +353,7 @@ const executeTool = async (toolName, args) => {
         if (args.allowed_topics  !== undefined) policy.allowed_topics   = args.allowed_topics;
         if (args.enforcement_mode !== undefined) policy.enforcement_mode = args.enforcement_mode;
 
-        const result = await aivilCall("PATCH", `/agents/${args.agent_id}/policy`, { policy }, key);
+        const result = await aivilCall("PATCH", `/agents/${agentId}/policy`, { policy }, key);
         if (result.error) return { error: result.error };
         return { success: true, message: `Policy updated for ${args.agent_id}`, policy: result.policy };
       }
@@ -326,7 +362,7 @@ const executeTool = async (toolName, args) => {
         return { error: `Unknown tool: ${toolName}` };
     }
   } catch (err) {
-    console.error(`Tool ${toolName} failed:`, err);
+    console.error(`Tool ${toolName} failed:`, err.name, err.cause?.code || "");
     return { error: "The AIVIL request failed" };
   }
 };
@@ -378,14 +414,14 @@ app.post("/mcp", async (req, res) => {
     return res.json({ jsonrpc:"2.0", id, error:{ code:-32601, message:`Method not found: ${method}` } });
 
   } catch (err) {
-    console.error("MCP request failed:", err);
+    console.error("MCP request failed:", err.name);
     return res.json({ jsonrpc:"2.0", id, error:{ code:-32603, message:"Internal error" } });
   }
 });
 
 // Bad JSON and anything else unexpected: no stack traces in the response.
 app.use((err, req, res, next) => {
-  console.error("MCP request rejected:", err.message);
+  console.error("MCP request rejected:", err.type || err.name);
   if (res.headersSent) return next(err);
   const parse = err.type === "entity.parse.failed";
   res.status(parse ? 400 : 500).json({ jsonrpc:"2.0", id:null, error:{ code: parse ? -32700 : -32603, message: parse ? "Parse error" : "Internal error" } });

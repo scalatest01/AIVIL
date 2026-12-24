@@ -56,18 +56,45 @@ class AIVILPermissionError extends AIVILError {
 }
 
 // ─── FETCH WITH TIMEOUT ───────────────────────────────────────────────────────
+// The timeout covers the whole response, body included. A failure is marked
+// `responded` when the server had already started to answer.
 const fetchWithTimeout = async (url, opts, timeout) => {
   const ctrl  = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
+  let responded = false;
   try {
     const res = await fetch(url, { ...opts, signal: ctrl.signal });
-    clearTimeout(timer);
-    return res;
+    responded = true;
+    const text = await res.text();
+    return { status: res.status, ok: res.ok, text };
   } catch (e) {
+    const error = ctrl.signal.aborted ? new AIVILTimeoutError(timeout) : e;
+    error.responded = responded;
+    throw error;
+  } finally {
     clearTimeout(timer);
-    if (e.name === "AbortError") throw new AIVILTimeoutError(timeout);
-    throw e;
   }
+};
+
+// ─── SAFETY HELPERS ───────────────────────────────────────────────────────────
+const VERDICTS = ["APPROVED", "ESCALATE", "BLOCKED"];
+
+// The connection was never made, so the server cannot have acted on the request.
+const NOT_CONNECTED = ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"];
+// Everything that counts as "AIVIL is unreachable". Anything else, such as a bad
+// certificate or a refused port number, can never lead to a fallback approval.
+const UNREACHABLE = [...NOT_CONNECTED, "ECONNRESET", "ECONNABORTED", "EPIPE", "ETIMEDOUT", "ENETDOWN",
+  "UND_ERR_SOCKET", "UND_ERR_HEADERS_TIMEOUT"];
+
+const errorCode = (e) => e?.cause?.code || e?.code;
+
+// An id is one path segment: it must not be able to name a different route.
+const segment = (value, name) => {
+  const text = typeof value === "number" ? String(value) : value;
+  try {
+    if (typeof text === "string" && text !== "" && text !== "." && text !== "..") return encodeURIComponent(text);
+  } catch (e) {} // unpaired surrogate
+  throw new AIVILError(`${name} is missing or is not a valid id`, "INVALID_ID", 400);
 };
 
 // ─── VERSION CHECK ───────────────────────────────────────────────────────────
@@ -117,7 +144,9 @@ class AIVIL {
    * @param {string} [config.baseUrl]        - Custom API URL (default: api.aivildev.com)
    * @param {number} [config.timeout=8000]   - Request timeout in ms
    * @param {number} [config.retries=2]      - Retry attempts on network errors
-   * @param {string} [config.fallback]       - "escalate"|"approve"|"block" if AIVIL unreachable
+   * @param {string} [config.fallback]       - "escalate"|"block"|"approve" when AIVIL gives no verdict
+   * @param {boolean}[config.allowFallbackApproval=false] - Required for fallback "approve":
+   *   actions are then APPROVED without any policy check while AIVIL is unreachable
    * @param {boolean}[config.debug=false]    - Log all requests
    */
   constructor(config = {}) {
@@ -126,9 +155,10 @@ class AIVIL {
       || process.env.AIVIL_KEY
       || "";
     this.baseUrl  = (config.baseUrl || DEFAULT_API).replace(/\/$/, "");
-    this.timeout  = config.timeout  || DEFAULT_TIMEOUT;
-    this.retries  = config.retries  ?? MAX_RETRIES;
+    this.timeout  = config.timeout > 0 && config.timeout <= 2147483647 ? config.timeout : DEFAULT_TIMEOUT;
+    this.retries  = Number.isInteger(config.retries) && config.retries >= 0 ? config.retries : MAX_RETRIES;
     this.fallback = config.fallback || "escalate";
+    this.allowFallbackApproval = config.allowFallbackApproval === true;
     this._debug   = config.debug    || false;
     this._log     = this._debug ? (...a) => console.log("[AIVIL]", ...a) : () => {};
 
@@ -155,6 +185,41 @@ class AIVIL {
         "  Or get your free key at: https://aivildev.com/signup"
       );
     }
+
+    const choice = this._fallbackStatus(this.fallback);
+    if (!choice) {
+      console.warn(`[AIVIL] ⚠ Unknown fallback "${String(this.fallback)}". Using "escalate".`);
+    } else if (choice === "APPROVED" && !this.allowFallbackApproval) {
+      console.warn('[AIVIL] ⚠ fallback "approve" needs allowFallbackApproval: true. Using "escalate".');
+    }
+  }
+
+  // ─── FALLBACK ─────────────────────────────────────────────────────────────
+  _fallbackStatus(fallback) {
+    const name = typeof fallback === "string" ? fallback.toLowerCase() : "";
+    if (name === "approve" || name === "approved") return "APPROVED";
+    if (name === "block" || name === "blocked") return "BLOCKED";
+    if (name === "escalate") return "ESCALATE";
+    return null;
+  }
+
+  // The verdict used when the server gave none. APPROVED needs both the explicit
+  // opt-in and a server that could not be reached at all.
+  _fallbackVerdict(agentId, fallback, failure) {
+    const unreachable = failure.unreachable === true;
+    let status = this._fallbackStatus(fallback) || "ESCALATE";
+    if (status === "APPROVED" && !(this.allowFallbackApproval && unreachable)) status = "ESCALATE";
+    console.warn(`[AIVIL] ⚠ No verdict (${failure.message}) Fallback: ${status}`);
+    return {
+      status,
+      reason:    unreachable
+        ? `AIVIL temporarily unreachable. Fallback: ${status}`
+        : `AIVIL did not return a verdict. Fallback: ${status}`,
+      flags:     ["AIVIL_FALLBACK", unreachable ? "SERVICE_UNREACHABLE" : "NO_VERDICT"],
+      agent_id:  agentId,
+      timestamp: new Date().toISOString(),
+      fallback:  true,
+    };
   }
 
   // ─── HTTP WITH RETRY ──────────────────────────────────────────────────────
@@ -169,31 +234,57 @@ class AIVIL {
         "User-Agent":    `aivil-sdk/${AIVIL_VERSION}`,
       },
     };
-    if (body) opts.body = JSON.stringify(body);
+
+    // Faults on this side must not be mistaken for AIVIL being unreachable.
+    try {
+      const target = new URL(url);
+      if (!/^https?:$/.test(target.protocol) || target.username || target.password) throw new Error("baseUrl must be a plain http(s) address");
+      new Headers(opts.headers);
+      if (typeof fetch !== "function") throw new Error("fetch is not available; Node 18 or newer is required");
+    } catch (e) {
+      // The message of a header error quotes the header, which holds the API key.
+      const why = /header/i.test(e.message) ? "the API key contains characters that cannot be sent" : e.message;
+      throw new AIVILError(`Invalid SDK configuration: ${why}`, "CONFIG_ERROR", 400);
+    }
+    if (body) {
+      try { opts.body = JSON.stringify(body); }
+      catch (e) { throw new AIVILError(`Request cannot be sent as JSON: ${e.message}`, "INVALID_REQUEST", 400); }
+    }
 
     let res, data;
     try {
       res = await fetchWithTimeout(url, opts, this.timeout);
     } catch (e) {
-      // Retry on network/timeout errors
-      if (attempt < this.retries && (e instanceof AIVILTimeoutError || e.code === "ECONNREFUSED" || e.code === "ENOTFOUND")) {
+      const timedOut = e instanceof AIVILTimeoutError;
+      const code     = errorCode(e);
+      // A request that changes something is sent again only if it never left.
+      // Otherwise it may already have been carried out, and would count twice.
+      const safe = method === "GET"
+        ? timedOut || code === "ECONNREFUSED" || code === "ENOTFOUND"
+        : NOT_CONNECTED.includes(code) && !e.responded;
+      if (safe && attempt < this.retries) {
         this._log(`Retrying in 1s... (${attempt + 1}/${this.retries})`);
         await new Promise(r => setTimeout(r, 1000));
         return this._request(method, path, body, attempt + 1);
       }
-      throw new AIVILError(`Cannot connect to AIVIL (${e.message}). Check your internet connection.`, "NETWORK_ERROR");
+      const error = new AIVILError(`Cannot connect to AIVIL (${e.message}). Check your internet connection.`, "NETWORK_ERROR");
+      error.unreachable = !e.responded && (timedOut || UNREACHABLE.includes(code));
+      throw error;
     }
 
     try {
-      data = await res.json();
+      data = JSON.parse(res.text);
     } catch (e) {
       throw new AIVILError(`Server returned non-JSON (status ${res.status})`, "PARSE_ERROR", res.status);
     }
 
-    if (res.status === 401) throw new AIVILAuthError(data.error);
-    if (res.status === 403 && data.code === "AGENT_KEY_FORBIDDEN") throw new AIVILPermissionError(data.error);
-    if (res.status === 403) throw new AIVILPlanError(data.error);
-    if (!res.ok) throw new AIVILError(data.error || `HTTP ${res.status}`, "API_ERROR", res.status);
+    if (res.status === 401) throw new AIVILAuthError(data?.error);
+    if (res.status === 403 && data?.code === "AGENT_KEY_FORBIDDEN") throw new AIVILPermissionError(data.error);
+    if (res.status === 403) throw new AIVILPlanError(data?.error);
+    if (!res.ok) throw new AIVILError(data?.error || `HTTP ${res.status}`, "API_ERROR", res.status);
+    if (data === null || typeof data !== "object") {
+      throw new AIVILError(`Server returned an unexpected response (status ${res.status})`, "PARSE_ERROR", res.status);
+    }
 
     return data;
   }
@@ -208,7 +299,8 @@ class AIVIL {
    * @param {string} config.purpose      - What this agent does
    * @param {string} config.jurisdiction - "Delaware_USA"|"EU_GDPR"|"UK_GDPR"|"Singapore"
    * @param {Object} config.policy       - Policy rules
-   * @returns {Promise<{agent, privateKeyJwk, warning}>}
+   * @returns {Promise<{agent, privateKeyJwk, warning}>} privateKeyJwk is always null: AIVIL
+   *   issues no private key. Pass your own public key as config.public_key_jwk.
    */
   async createAgent(config) {
     const required = ["name", "role", "owner", "jurisdiction"];
@@ -229,7 +321,7 @@ class AIVIL {
   async getOrCreate(config) {
     if (!config.name) throw new AIVILError("getOrCreate requires config.name", "MISSING_FIELD");
     try {
-      const data = await this._request("GET", `/agents/name/${encodeURIComponent(config.name)}`);
+      const data = await this._request("GET", `/agents/name/${segment(config.name, "name")}`);
       if (data.agent) { this._log(`Found: ${data.agent.id}`); return { agent: data.agent, created: false }; }
     } catch (e) {
       // Create only when the server says there is no such agent. After any other
@@ -251,7 +343,7 @@ class AIVIL {
   // ─── GET AGENT ───────────────────────────────────────────────────────────
   /** @param {string} agentId @returns {Promise<Object>} */
   async getAgent(agentId) {
-    const data = await this._request("GET", `/agents/${agentId}`);
+    const data = await this._request("GET", `/agents/${segment(agentId, "agentId")}`);
     return data.agent;
   }
 
@@ -260,6 +352,11 @@ class AIVIL {
    * Audit an agent action BEFORE executing it.
    * Every decision is logged to your dashboard in real time.
    *
+   * Proceed only when status is exactly "APPROVED". When the server gives no
+   * verdict (unreachable, server error, unreadable answer) the result is the
+   * fallback, marked `fallback: true`. A request the server refuses (bad key,
+   * limit reached, invalid action) throws an AIVILError.
+   *
    * @param {string} agentId
    * @param {Object} action
    * @param {string} action.type        - "purchase"|"web_search"|"send_email"|"api_call"|...
@@ -267,7 +364,8 @@ class AIVIL {
    * @param {string} action.domain      - Target domain e.g. "openai.com"
    * @param {string} action.description - Plain English description
    * @param {Object} [opts]
-   * @param {string} [opts.fallback]    - Override fallback: "escalate"|"approve"|"block"
+   * @param {string} [opts.fallback]    - Override fallback: "escalate"|"block"|"approve"
+   *                                      ("approve" still needs allowFallbackApproval)
    * @returns {Promise<{status, reason, flags, signature, audit_id, trust_score, agent_registry}>}
    *
    * @example
@@ -279,26 +377,20 @@ class AIVIL {
    * if (v.status === "ESCALATE")  notifyHuman(v.reason)
    * if (v.status === "BLOCKED")   stop(v.reason)
    */
-  async audit(agentId, action, opts = {}) {
-    const fallback = opts.fallback || this.fallback;
+  async audit(agentId, action, opts) {
+    const fallback = opts?.fallback || this.fallback;
+    let failure;
     try {
-      const data = await this._request("POST", `/agents/${agentId}/audit`, { action });
-      return data.verdict;
+      const data = await this._request("POST", `/agents/${segment(agentId, "agentId")}/audit`, { action });
+      if (data.success !== false && VERDICTS.includes(data.verdict?.status)) return data.verdict;
+      failure = new AIVILError("The response held no valid verdict.", "BAD_RESPONSE", 502);
     } catch (e) {
-      // Fallback if AIVIL is unreachable — never crash the agent
-      if (e instanceof AIVILTimeoutError || e.code === "NETWORK_ERROR") {
-        console.warn(`[AIVIL] ⚠ Unreachable. Fallback: ${fallback.toUpperCase()}`);
-        return {
-          status:    fallback.toUpperCase(),
-          reason:    `AIVIL temporarily unreachable. Fallback: ${fallback}`,
-          flags:     ["AIVIL_FALLBACK", "SERVICE_UNREACHABLE"],
-          agent_id:  agentId,
-          timestamp: new Date().toISOString(),
-          fallback:  true,
-        };
-      }
-      throw e;
+      if (!(e instanceof AIVILError)) throw new AIVILError(`Audit failed: ${e?.message}`, "UNEXPECTED_ERROR");
+      // The server, or the SDK itself, refused this request: that is not an outage.
+      if (e.status >= 400 && e.status < 500) throw e;
+      failure = e;
     }
+    return this._fallbackVerdict(agentId, fallback, failure);
   }
 
   // ─── AUDIT LOG ───────────────────────────────────────────────────────────
@@ -309,7 +401,7 @@ class AIVIL {
    * @returns {Promise<Array>}
    */
   async getAuditLog(agentId, limit = 50, before = null) {
-    let path = `/agents/${agentId}/audit?limit=${Math.min(limit, 200)}`;
+    let path = `/agents/${segment(agentId, "agentId")}/audit?limit=${Math.min(limit, 200)}`;
     if (before) path += `&before=${encodeURIComponent(before)}`;
     const data = await this._request("GET", path);
     return data.logs || [];
@@ -323,23 +415,23 @@ class AIVIL {
    * @param {string} [reason]
    */
   async updatePolicy(agentId, policy, reason = "Policy update") {
-    const data = await this._request("PATCH", `/agents/${agentId}/policy`, { policy, change_reason: reason });
+    const data = await this._request("PATCH", `/agents/${segment(agentId, "agentId")}/policy`, { policy, change_reason: reason });
     return data.policy;
   }
 
   // ─── SUSPEND ─────────────────────────────────────────────────────────────
   async suspend(agentId, reason = "Suspended by developer") {
-    return this._request("POST", `/agents/${agentId}/suspend`, { reason });
+    return this._request("POST", `/agents/${segment(agentId, "agentId")}/suspend`, { reason });
   }
 
   // ─── REACTIVATE ──────────────────────────────────────────────────────────
   async reactivate(agentId, reason = "Human review completed") {
-    return this._request("POST", `/agents/${agentId}/reactivate`, { reason });
+    return this._request("POST", `/agents/${segment(agentId, "agentId")}/reactivate`, { reason });
   }
 
   // ─── RETIRE ──────────────────────────────────────────────────────────────
   async retire(agentId, reason = "Retired by developer") {
-    return this._request("POST", `/agents/${agentId}/retire`, { reason });
+    return this._request("POST", `/agents/${segment(agentId, "agentId")}/retire`, { reason });
   }
 
   // ─── AGENT KEYS (admin key required) ──────────────────────────────────────
@@ -349,28 +441,39 @@ class AIVIL {
    * @returns {Promise<{key, api_key}>}
    */
   async createAgentKey(agentId, name = "Agent key") {
-    return this._request("POST", `/agents/${agentId}/keys`, { name });
+    return this._request("POST", `/agents/${segment(agentId, "agentId")}/keys`, { name });
   }
 
   /** @returns {Promise<Array>} keys of one agent, without the secrets */
   async listAgentKeys(agentId) {
-    const data = await this._request("GET", `/agents/${agentId}/keys`);
+    const data = await this._request("GET", `/agents/${segment(agentId, "agentId")}/keys`);
     return data.keys || [];
   }
 
   /** Revoke a key and get its replacement. The old key stops working at once. */
   async rotateAgentKey(agentId, keyId) {
-    return this._request("POST", `/agents/${agentId}/keys/${keyId}/rotate`, {});
+    return this._request("POST", `/agents/${segment(agentId, "agentId")}/keys/${segment(keyId, "keyId")}/rotate`, {});
   }
 
   async revokeAgentKey(agentId, keyId) {
-    return this._request("POST", `/agents/${agentId}/keys/${keyId}/revoke`, {});
+    return this._request("POST", `/agents/${segment(agentId, "agentId")}/keys/${segment(keyId, "keyId")}/revoke`, {});
   }
 
   // ─── VERIFY (PUBLIC) ─────────────────────────────────────────────────────
   async verify(agentId) {
-    const res = await fetchWithTimeout(`${this.baseUrl}/verify/${agentId}`, {}, this.timeout);
-    return res.json();
+    const url = `${this.baseUrl}/verify/${segment(agentId, "agentId")}`;
+    let res;
+    try {
+      res = await fetchWithTimeout(url, {}, this.timeout);
+    } catch (e) {
+      if (e instanceof AIVILTimeoutError) throw e;
+      throw new AIVILError(`Cannot connect to AIVIL (${e.message}).`, "NETWORK_ERROR");
+    }
+    try {
+      return JSON.parse(res.text);
+    } catch (e) {
+      throw new AIVILError(`Server returned non-JSON (status ${res.status})`, "PARSE_ERROR", res.status);
+    }
   }
 
   // ─── STATS ───────────────────────────────────────────────────────────────
