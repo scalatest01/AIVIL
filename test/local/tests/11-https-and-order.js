@@ -88,8 +88,9 @@ module.exports = [
   }],
   ["the bind check comes before the first write in the script", async () => {
     const source = fs.readFileSync(path.join(ROOT, "test", "local", "supabase-check.js"), "utf8");
-    const order = ["databaseProblems(query)", "emptinessProblems(query)", "verifyApiKeys(", "requireLoopbackOnly(", "stage(\"create the tables", "psql(migration)"].map((s) => source.indexOf(s));
+    const order = ["databaseProblems(query)", "emptinessProblems(query)", "verifyApiKeys(", "requireLoopbackOnly(", "stage(created, () => psql(schema))", "psql(migration)"].map((s) => source.indexOf(s));
     assert.ok(order.every((at) => at > 0), String(order));
+    assert.equal(source.indexOf("await stage(", source.indexOf("async function main")), source.indexOf("await stage(created"),"something else writes before the tables are created");
     assert.deepEqual(order, [...order].sort((a, b) => a - b));
   }],
 ];

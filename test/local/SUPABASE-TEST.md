@@ -76,6 +76,15 @@ From the repository folder:
 
 `--init` is required. Add a file path before it to use a different settings file.
 
+### The two modes
+
+| Command | What it proves | What it creates |
+|---|---|---|
+| `--init` | an existing database upgrades | the tables from before `record_audit`, then the migration, twice |
+| `--init --fresh` | a new installation works | only the current `schema.sql`, then checks grants and row level security |
+
+Each mode needs its own new project. Never reuse the project of the other mode.
+
 The script, in order: checks the settings (including that each key is the right
 kind, for the right project), connects to the database, checks its permissions
 and that the project is empty, asks the API to accept both keys, starts a test

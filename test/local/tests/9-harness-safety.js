@@ -274,5 +274,20 @@ if (process.env.AIVIL_TEST_PG) {
         console.log(out.split("\n").filter((l) => /passed, /.test(l)).map((l) => `        harness: ${l}`).join("\n"));
       } finally { s.close(); }
     }],
+    ["a fresh run installs from the current schema.sql alone", async () => {
+      const { s, settings } = await standIn();
+      try {
+        const { code, out } = await runScript(settings, { args: ["--init", "--fresh"] });
+        assert.equal(code, 0, out);
+        assert.match(out, /completed  create everything from the current schema\.sql\n/);
+        assert.match(out, /PASS  schema\.sql alone lets service_role use every table/);
+        assert.match(out, /PASS  row level security is on for every table/);
+        assert.match(out, /PASS  50 concurrent \$45 requests/);
+        assert.doesNotMatch(out, /migration applies|as they were before/);
+        assert.match(out, /RUN STATE: COMPLETED/);
+        noSecrets(out);
+        console.log(out.split("\n").filter((l) => /passed, /.test(l)).map((l) => `        fresh harness: ${l}`).join("\n"));
+      } finally { s.close(); }
+    }],
   );
 }

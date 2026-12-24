@@ -2,10 +2,12 @@
 // project. It writes test users, agents and audit records that stay there
 // (audit_log is append-only), so never point it at anything you care about.
 //
-//   node supabase-check.js [settings-file] --init
+//   node supabase-check.js [settings-file] --init [--fresh]
 //
-// --init is required: the project must be empty, and the tables are first
-// created as they were before this change. The settings file (default
+// --init is required: the project must be empty. By default the tables are first
+// created as they were before record_audit, then upgraded by the migration. With
+// --fresh the current schema.sql is run on its own, as on a new installation.
+// The settings file (default
 // ~/.aivil-supabase-test.env, keep it outside the repository) needs:
 //   TEST_PROJECT_REF=          the project's 20-character reference
 //   CONFIRM_NOT_PRODUCTION=    the same reference again
@@ -25,6 +27,8 @@ const path = require("path");
 const safety = require("./check-safety");
 
 const ROOT = path.join(__dirname, "..", "..");
+// The last commit before record_audit existed: what the migration upgrades from.
+const BEFORE_RECORD_AUDIT = "c92354f2caac5a5affefd64cd7d5ea144b50e7a7";
 const redactor = safety.makeRedactor();
 const say = (text) => console.log(redactor.redact(text));
 
@@ -152,7 +156,10 @@ async function main(cfg) {
   await safety.verifyApiKeys(target.apiUrl, cfg.TEST_SERVICE_KEY, cfg.TEST_ANON_KEY);
   say("PASS  both API keys were accepted, each for its own role");
   passed++;
-  const oldSchema = execFileSync("git", ["show", "HEAD:schema.sql"], { cwd: ROOT, encoding: "utf8", env: safety.baseEnv(process.env) });
+  const fresh = process.argv.includes("--fresh");
+  const schema = fresh
+    ? fs.readFileSync(path.join(ROOT, "schema.sql"), "utf8")
+    : execFileSync("git", ["show", `${BEFORE_RECORD_AUDIT}:schema.sql`], { cwd: ROOT, encoding: "utf8", env: safety.baseEnv(process.env) });
   const migration = fs.readFileSync(path.join(ROOT, "migrations", "001_record_audit.sql"), "utf8");
 
   // The server is started and its address checked before anything is written.
@@ -184,16 +191,25 @@ async function main(cfg) {
     passed++;
     say(`PASS  test server listens only on ${bound}`);
 
-  await stage("create the tables as they were before this change", () => psql(oldSchema));
-  say("Created the tables as they were before this change.");
+  const created = fresh ? "create everything from the current schema.sql" : "create the tables as they were before this change";
+  await stage(created, () => psql(schema));
+  say(`Done: ${created}.`);
   const missing = (await query(`select t from unnest(array['${TABLES.join("','")}']) t where not has_table_privilege('service_role', 'public.' || t, 'select,insert,update')`)).map((r) => r.t);
-  if (missing.length) {
-    await stage("grant the tables to service_role", () => psql(`grant usage on schema public to service_role; grant select, insert, update, delete on ${TABLES.join(", ")} to service_role;`));
-    say(`NOTE  this project did not grant new tables to service_role; granted them on: ${missing.join(", ")}`);
+  if (fresh) {
+    // A new installation gets no help: schema.sql has to do all of it.
+    await check("schema.sql alone lets service_role use every table", async () => assert.deepEqual(missing, []));
+    await check("row level security is on for every table", async () => {
+      const off = await query(`select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity`);
+      assert.deepEqual(off, []);
+    });
+  } else {
+    if (missing.length) {
+      await stage("grant the tables to service_role", () => psql(`grant usage on schema public to service_role; grant select, insert, update, delete on ${TABLES.join(", ")} to service_role;`));
+      say(`NOTE  this project did not grant new tables to service_role; granted them on: ${missing.join(", ")}`);
+    }
+    await check("migration applies", () => psql(migration).then(() => ""));
+    await check("migration applies a second time", () => psql(migration).then(() => ""));
   }
-
-  await check("migration applies", () => psql(migration).then(() => ""));
-  await check("migration applies a second time", () => psql(migration).then(() => ""));
 
   await check("function security settings and EXECUTE permissions", async () => {
     const [fn] = await query(`select prosecdef as security_definer, proconfig as settings, proacl::text as acl,
