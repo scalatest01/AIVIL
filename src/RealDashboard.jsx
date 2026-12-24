@@ -611,6 +611,84 @@ function PolicyEditor({ agent, apiKey, onClose, onSaved }) {
 }
 
 
+// ─── AGENT KEYS ───────────────────────────────────────────────────────────────
+function AgentKeys({ agent, apiKey, onClose }) {
+  const [keys, setKeys] = useState(null);
+  const [name, setName] = useState("");
+  const [newKey, setNewKey] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const base = `/agents/${agent.id}/keys`;
+  const button = { background:"transparent", border:`1px solid ${C.border}`, borderRadius:4, color:C.textMid, padding:"6px 12px", cursor:"pointer", fontSize:9, letterSpacing:1, fontFamily:"'JetBrains Mono',monospace" };
+
+  const load = async () => {
+    try {
+      const data = await api("GET", base, null, apiKey);
+      if (data.error) setError(data.error); else setKeys(data.keys);
+    } catch (e) { setError("Cannot connect to AIVIL server."); }
+  };
+  useEffect(() => { load(); }, []);
+
+  const change = async (path, body) => {
+    setBusy(true); setError(""); setNewKey("");
+    try {
+      const data = await api("POST", path, body, apiKey);
+      if (data.error) setError(data.error);
+      else { if (data.api_key) setNewKey(data.api_key); setName(""); await load(); }
+    } catch (e) { setError("The request may not have completed. Check the list below."); await load(); }
+    setBusy(false);
+  };
+  const confirmThen = (question, path) => { if (window.confirm(question)) change(path, {}); };
+
+  return (
+    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.75)", zIndex:200, display:"flex", alignItems:"center", justifyContent:"center", padding:20 }}>
+      <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:10, padding:28, width:"100%", maxWidth:560, maxHeight:"85vh", overflowY:"auto" }}>
+        <div style={{ fontFamily:"'Playfair Display',serif", fontSize:22, color:C.text, marginBottom:4 }}>Agent keys</div>
+        <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", marginBottom:16 }}>{agent.name} · {agent.id}</div>
+        <div style={{ fontSize:12, color:C.textMid, lineHeight:1.7, marginBottom:16 }}>
+          Give your agent one of these keys, not your admin key. It can only submit audits for this agent and read its details.
+        </div>
+        {error && <div style={{ fontSize:11, color:C.red, fontFamily:"'JetBrains Mono',monospace", marginBottom:12 }}>{error}</div>}
+        {newKey && (
+          <div style={{ background:C.bg, border:`1px solid ${C.red}33`, borderRadius:6, padding:14, marginBottom:16 }}>
+            <div style={{ fontSize:10, color:C.red, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:8 }}>⚠ SAVE NOW — SHOWN ONCE</div>
+            <div style={{ fontSize:11, color:C.text, fontFamily:"'JetBrains Mono',monospace", wordBreak:"break-all", marginBottom:8 }}>{newKey}</div>
+            <button onClick={()=>navigator.clipboard.writeText(newKey)} style={button}>COPY</button>
+          </div>
+        )}
+        {agent.status !== "retired" && (
+          <div style={{ display:"flex", gap:8, marginBottom:16 }}>
+            <input value={name} maxLength={100} onChange={e=>setName(e.target.value)} placeholder="Key name, e.g. production"
+              style={{ flex:1, background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"8px 12px", fontFamily:"'JetBrains Mono',monospace" }}/>
+            <button disabled={busy} onClick={()=>change(base, name.trim() ? { name: name.trim() } : {})} style={{ ...button, color:C.gold, border:`1px solid ${C.gold}44` }}>CREATE KEY</button>
+          </div>
+        )}
+        {keys === null ? (
+          !error && <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>Loading…</div>
+        ) : keys.length === 0 ? (
+          <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>No agent keys yet.</div>
+        ) : keys.map(k => (
+          <div key={k.id} style={{ display:"flex", alignItems:"center", gap:10, borderTop:`1px solid ${C.border}`, padding:"10px 0" }}>
+            <div style={{ flex:1 }}>
+              <div style={{ fontSize:13, color:k.is_active?C.text:C.textDim }}>{k.name}</div>
+              <div style={{ fontSize:10, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>
+                {k.key_prefix}… · {k.is_active ? (k.last_used_at ? "last used " + fmt(k.last_used_at) : "never used") : "revoked"}
+              </div>
+            </div>
+            {k.is_active && (
+              <>
+                {agent.status !== "retired" && <button disabled={busy} onClick={()=>confirmThen("Replace this key? The current one stops working at once.", `${base}/${k.id}/rotate`)} style={button}>ROTATE</button>}
+                <button disabled={busy} onClick={()=>confirmThen("Revoke this key? The agent using it stops working at once.", `${base}/${k.id}/revoke`)} style={{ ...button, color:C.red }}>REVOKE</button>
+              </>
+            )}
+          </div>
+        ))}
+        <button onClick={onClose} style={{ ...button, marginTop:16 }}>CLOSE</button>
+      </div>
+    </div>
+  );
+}
+
 // ─── AGENTS SCREEN ────────────────────────────────────────────────────────────
 function AgentsScreen({ agents, apiKey, onRefresh, setActive }) {
   const [creating, setCreating] = useState(false);
@@ -619,6 +697,7 @@ function AgentsScreen({ agents, apiKey, onRefresh, setActive }) {
   const [selected, setSelected] = useState(null);
   const [actionLoading, setActionLoading] = useState("");
   const [editingPolicy, setEditingPolicy] = useState(null);
+  const [keysFor, setKeysFor] = useState(null);
   const [confirmRetire, setConfirmRetire] = useState(null); // agent object to retire
 
   const handleCreated = (agent, pk) => {
@@ -680,6 +759,9 @@ function AgentsScreen({ agents, apiKey, onRefresh, setActive }) {
                   <div style={{ fontSize:10, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>{agent.id} · {agent.role} · {agent.owner}</div>
                 </div>
                 <div style={{ display:"flex", gap:6 }}>
+                  {apiKey !== DEMO_KEY && (
+                    <button onClick={()=>setKeysFor(agent)} style={{ background:"transparent", border:`1px solid ${C.border}`, borderRadius:4, color:C.textMid, padding:"6px 12px", cursor:"pointer", fontSize:9, letterSpacing:1, fontFamily:"'JetBrains Mono',monospace" }}>KEYS</button>
+                  )}
                   {agent.status==="active" && (
                     <button onClick={()=>handleAction(agent.id,"suspend","Manual suspension")} disabled={actionLoading===agent.id+"suspend"} style={{ background:"rgba(255,59,92,0.1)", border:`1px solid ${C.red}44`, borderRadius:4, color:C.red, padding:"6px 12px", cursor:"pointer", fontSize:9, letterSpacing:1, fontFamily:"'JetBrains Mono',monospace" }}>SUSPEND</button>
                   )}
@@ -717,6 +799,7 @@ function AgentsScreen({ agents, apiKey, onRefresh, setActive }) {
           ))}
         </div>
       )}
+      {keysFor && <AgentKeys agent={keysFor} apiKey={apiKey} onClose={()=>setKeysFor(null)}/>}
       {editingPolicy && (
         <PolicyEditor
           agent={editingPolicy}
@@ -911,13 +994,13 @@ function SettingsScreen({ developer, apiKey, onLogout }) {
           </div>
         )}
         <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:24 }}>
-          <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:16 }}>API KEY</div>
+          <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:16 }}>ADMIN API KEY</div>
           <div style={{ background:C.bg, border:`1px solid ${C.border}`, borderRadius:5, padding:"10px 14px", marginBottom:12, display:"flex", justifyContent:"space-between", alignItems:"center" }}>
             <span style={{ fontSize:11, color:C.textMid, fontFamily:"'JetBrains Mono',monospace" }}>{apiKey?.slice(0,20)}••••••••••••••••••••••••••••••••</span>
             <button onClick={copyKey} style={{ background:copied?`${C.green}22`:C.goldDim, border:`1px solid ${copied?C.green:C.gold}44`, borderRadius:4, color:copied?C.green:C.gold, padding:"5px 12px", cursor:"pointer", fontSize:9, letterSpacing:1, fontFamily:"'JetBrains Mono',monospace" }}>{copied?"✓ COPIED":"COPY"}</button>
           </div>
           <div style={{ fontSize:10, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>
-            Use this key in your SDK: <span style={{ color:C.textMid }}>new AIVIL({"{ apiKey: \"your_key\" }"})</span>
+            This key controls your whole account. Never give it to an agent: create an agent key with the KEYS button under My Agents.
           </div>
         </div>
         <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:24 }}>
@@ -1191,6 +1274,7 @@ export default function RealDashboard() {
     setLoginLoading(true); setLoginError("");
     try {
       const data = await api("GET", "/agents", null, keyInput);
+      if(data.code === "AGENT_KEY_FORBIDDEN") { setLoginError("That is an agent key. The dashboard needs your admin key."); return; }
       if(data.error) { setLoginError("Invalid API key. Check and try again."); return; }
       setApiKey(keyInput);
       sessionStorage.setItem("aivil_key", keyInput);

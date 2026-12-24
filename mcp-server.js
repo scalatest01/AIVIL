@@ -26,7 +26,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        api_key:       { type: "string",  description: "Your AIVIL API key (starts with aivil_)" },
+        api_key: { type: "string", description: "Your AIVIL API key. An agent should use its own restricted agent key (starts with aivil_agt_)" },
         agent_id:      { type: "string",  description: "Agent ID e.g. AGT-IEL8CMEM" },
         action_type:   { type: "string",  description: "Type of action e.g. purchase, send_email, api_call, transfer" },
         action_amount: { type: "number",  description: "Dollar amount. Required unless action_type is search, web_search, send_email or read. Use 0 if it costs nothing." },
@@ -38,11 +38,11 @@ const TOOLS = [
   },
   {
     name: "aivil_create_agent",
-    description: "Register a new AI agent with AIVIL. Gives it a verified identity, cryptographic keypair, DID, and birth certificate. Call once when first deploying an agent.",
+    description: "Needs an admin key. Register a new AI agent with AIVIL. Gives it a verified identity, cryptographic keypair, DID, and birth certificate. Call once when first deploying an agent.",
     inputSchema: {
       type: "object",
       properties: {
-        api_key:        { type: "string",  description: "Your AIVIL API key" },
+        api_key: { type: "string", description: "An AIVIL admin key. Agent keys are refused. Never give an admin key to the agent being governed" },
         name:           { type: "string",  description: "Agent name e.g. Procurement Agent" },
         role:           { type: "string",  description: "Agent role e.g. Procurement Specialist" },
         owner:          { type: "string",  description: "Owner or company name" },
@@ -60,7 +60,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        api_key:        { type: "string",  description: "Your AIVIL API key" },
+        api_key: { type: "string", description: "Your AIVIL agent key or admin key" },
         name:           { type: "string",  description: "Agent name to find or create" },
         role:           { type: "string",  description: "Agent role" },
         owner:          { type: "string",  description: "Owner or company name" },
@@ -75,7 +75,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        api_key:  { type: "string", description: "Your AIVIL API key" },
+        api_key: { type: "string", description: "Your AIVIL agent key or admin key" },
         agent_id: { type: "string", description: "Agent ID e.g. AGT-IEL8CMEM" },
       },
       required: ["api_key", "agent_id"],
@@ -83,11 +83,11 @@ const TOOLS = [
   },
   {
     name: "aivil_audit_log",
-    description: "Get recent audit decisions for an agent. Shows history of APPROVED, ESCALATE, and BLOCKED actions.",
+    description: "Needs an admin key. Get recent audit decisions for an agent. Shows history of APPROVED, ESCALATE, and BLOCKED actions.",
     inputSchema: {
       type: "object",
       properties: {
-        api_key:  { type: "string",  description: "Your AIVIL API key" },
+        api_key: { type: "string", description: "An AIVIL admin key. Agent keys are refused. Never give an admin key to the agent being governed" },
         agent_id: { type: "string",  description: "Agent ID" },
         limit:    { type: "number",  description: "Number of records (default 10, max 50)" },
       },
@@ -107,11 +107,11 @@ const TOOLS = [
   },
   {
     name: "aivil_suspend_agent",
-    description: "Suspend a rogue or misbehaving agent immediately. Agent cannot act until reactivated.",
+    description: "Needs an admin key. Suspend a rogue or misbehaving agent immediately. Agent cannot act until reactivated.",
     inputSchema: {
       type: "object",
       properties: {
-        api_key:  { type: "string", description: "Your AIVIL API key" },
+        api_key: { type: "string", description: "An AIVIL admin key. Agent keys are refused. Never give an admin key to the agent being governed" },
         agent_id: { type: "string", description: "Agent ID to suspend" },
         reason:   { type: "string", description: "Why are you suspending this agent" },
       },
@@ -120,11 +120,11 @@ const TOOLS = [
   },
   {
     name: "aivil_update_policy",
-    description: "Update an agent's policy — change spending limits, blocked topics, enforcement mode.",
+    description: "Needs an admin key. Update an agent's policy — change spending limits, blocked topics, enforcement mode.",
     inputSchema: {
       type: "object",
       properties: {
-        api_key:        { type: "string",  description: "Your AIVIL API key" },
+        api_key: { type: "string", description: "An AIVIL admin key. Agent keys are refused. Never give an admin key to the agent being governed" },
         agent_id:       { type: "string",  description: "Agent ID" },
         spending_limit: { type: "number",  description: "New spending limit in USD" },
         blocked_topics: { type: "array",   items: { type: "string" }, description: "New blocked topics list" },
@@ -211,6 +211,8 @@ const executeTool = async (toolName, args) => {
       case "aivil_get_or_create": {
         // Try to find by name first
         const found = await aivilCall("GET", `/agents/name/${encodeURIComponent(args.name)}`, null, key);
+        // An agent key asked for another agent: it may not create one either.
+        if (found.code === "AGENT_KEY_FORBIDDEN") return { error: found.error };
 
         if (found.agent) {
           return {
@@ -250,16 +252,17 @@ const executeTool = async (toolName, args) => {
       case "aivil_get_agent": {
         const result = await aivilCall("GET", `/agents/${args.agent_id}`, null, key);
         if (result.error) return { error: result.error };
+        const agent = result.agent || {};
         return {
-          id:          result.id,
-          name:        result.name,
-          role:        result.role,
-          status:      result.status,
-          trust_score: result.trust_score,
-          did:         result.did,
-          policy:      result.policy,
-          birth_hash:  result.birth_hash,
-          agent_registry: `https://aivildev.com/agent/${result.id}`,
+          id:          agent.id,
+          name:        agent.name,
+          role:        agent.role,
+          status:      agent.status,
+          trust_score: agent.trust_score,
+          did:         agent.did,
+          policy:      agent.policy,
+          birth_hash:  agent.birth_hash,
+          agent_registry: `https://aivildev.com/agent/${agent.id}`,
         };
       }
 

@@ -180,10 +180,13 @@ const buildDIDDocument = (agentId, publicKeyJwk, bornAt) => ({
   created: bornAt, updated: bornAt,
 });
 
-const generateApiKey = () => {
-  const key  = "aivil_" + crypto.randomBytes(32).toString("hex");
+// Agent keys start differently so that people can tell them apart. What a key may
+// do comes only from its database row, never from the text of the key.
+const generateApiKey = (scope = "admin") => {
+  const start = scope === "agent" ? "aivil_agt_" : "aivil_";
+  const key  = start + crypto.randomBytes(32).toString("hex");
   const hash = crypto.createHash("sha256").update(key).digest("hex");
-  return { key, hash, prefix: key.slice(0, 12) };
+  return { key, hash, prefix: key.slice(0, start.length + 6) };
 };
 
 const hashApiKey = (key) => crypto.createHash("sha256").update(key).digest("hex");
@@ -280,6 +283,18 @@ const DEMO_AGENTS = [
 const demoAgent = (id) => DEMO_AGENTS.find((a) => a.id === id);
 const notDemoAgent = (res) => res.status(404).json({ error: "The demo key can only use demo agents (AGT-DEMO001, AGT-DEMO002)", demo: true });
 
+// The only routes an agent key may use. Every other route, including any added
+// later, needs an admin key.
+const AGENT_KEY_ROUTES = new Set([
+  "POST /agents/:id/audit",
+  "GET /agents/:id",
+  "GET /agents/name/:name",
+]);
+const agentKeyForbidden = (res) => res.status(403).json({
+  error: "An agent key can only submit audits for its own agent and read its details. Use an admin key for this.",
+  code: "AGENT_KEY_FORBIDDEN",
+});
+
 const requireApiKey = async (req, res, next) => {
   const auth = req.headers.authorization;
   if (!auth?.startsWith("Bearer ")) return res.status(401).json({ error: "Missing API key. Use: Authorization: Bearer aivil_your_key" });
@@ -303,6 +318,15 @@ const requireApiKey = async (req, res, next) => {
   await supabase.from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", keyData.id);
   req.developer   = keyData.developers;
   req.developerId = keyData.developer_id;
+  if (keyData.scope === "admin") return next();
+  // No scope means migration 002 has not run. Refuse rather than guess.
+  if (keyData.scope !== "agent" || !keyData.agent_id) {
+    console.error("API key has no usable scope. Has migrations/002_agent_keys.sql been run?");
+    return res.status(503).json({ error: "API keys cannot be checked right now" });
+  }
+  const ownAgent = req.params.id === undefined || req.params.id === keyData.agent_id;
+  if (!AGENT_KEY_ROUTES.has(`${req.method} ${req.route.path}`) || !ownAgent) return agentKeyForbidden(res);
+  req.keyAgentId = keyData.agent_id;
   next();
 };
 
@@ -485,6 +509,12 @@ app.get("/agents/name/:name", requireApiKey, async (req, res) => {
     const found = DEMO_AGENTS.find((a) => a.name === req.params.name);
     return found ? res.json({ success: true, demo: true, agent: found }) : notDemoAgent(res);
   }
+  // An agent key looks only at its own agent. Any other name is refused, whether
+  // or not such an agent exists.
+  if (req.keyAgentId) {
+    const { data: own } = must(await supabase.from("agents").select("*").eq("developer_id", req.developerId).eq("id", req.keyAgentId).single());
+    return own?.name === req.params.name ? res.json({ success: true, agent: own }) : agentKeyForbidden(res);
+  }
   const { data: agent } = must(await supabase.from("agents").select("*").eq("developer_id", req.developerId).eq("name", req.params.name).limit(1).single());
   if (!agent) return res.status(404).json({ error: "Agent not found" });
   res.json({ success: true, agent });
@@ -573,6 +603,77 @@ app.post("/agents/:id/retire", requireApiKey, async (req, res) => {
   const { data, error } = await supabase.from("agents").update({ status: "retired", retired_at: new Date().toISOString() }).eq("id", req.params.id).eq("developer_id", req.developerId).select("id").single();
   if (error || !data) return res.status(404).json({ error: "Agent not found or not yours" });
   res.json({ success: true, message: "Agent retired. Full history preserved." });
+});
+
+// ─── AGENT KEYS (admin keys only) ─────────────────────────────────────────────
+const isUuid = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+const KEY_COLUMNS = "id, name, key_prefix, is_active, created_at, last_used_at, revoked_at";
+const noSuchKey = (res) => res.status(404).json({ error: "No active key with that id for this agent" });
+
+// The developer's own agent, or null after the response has been sent.
+const keyAgent = async (req, res) => {
+  if (req.isDemo) { res.status(403).json({ error: "The demo key cannot manage keys", demo: true }); return null; }
+  const { data: agent } = must(await supabase.from("agents").select("id, status").eq("id", req.params.id).eq("developer_id", req.developerId).single());
+  if (!agent) res.status(404).json({ error: "Agent not found or not yours" });
+  return agent;
+};
+
+// The key itself is returned here once and only its hash is stored.
+const sendNewKey = (res, agentId, id, name, key) => res.set("Cache-Control", "no-store").json({
+  success: true,
+  key: { id, name, agent_id: agentId, scope: "agent" },
+  api_key: key,
+  message: "Save this agent key — it will not be shown again",
+});
+
+app.get("/agents/:id/keys", requireApiKey, async (req, res) => {
+  const agent = await keyAgent(req, res);
+  if (!agent) return;
+  const { data: keys } = must(await supabase.from("api_keys").select(KEY_COLUMNS).eq("developer_id", req.developerId).eq("agent_id", agent.id).order("created_at", { ascending: false }));
+  res.json({ success: true, keys });
+});
+
+app.post("/agents/:id/keys", requireApiKey, async (req, res) => {
+  // Refuse anything else, so nobody believes they chose a key's permissions.
+  const stray = Object.keys(req.body || {}).find((k) => k !== "name");
+  if (stray !== undefined) return badRequest(res, `Unexpected field: ${stray.slice(0, 50)}`);
+  const name = req.body?.name === undefined ? "Agent key" : req.body.name;
+  if (!validStr(name, 100)) return badRequest(res, "name must be 1–100 characters");
+  const agent = await keyAgent(req, res);
+  if (!agent) return;
+  if (agent.status === "retired") return badRequest(res, "Retired agents cannot get new keys");
+  const { key, hash, prefix } = generateApiKey("agent");
+  const { data, error } = await supabase.from("api_keys").insert({
+    developer_id: req.developerId, agent_id: agent.id, scope: "agent", name, key_hash: hash, key_prefix: prefix,
+  }).select("id").single();
+  if (error) throw new Error(`Agent key insert failed: ${error.message}`);
+  sendNewKey(res, agent.id, data.id, name, key);
+});
+
+app.post("/agents/:id/keys/:keyId/rotate", requireApiKey, async (req, res) => {
+  const agent = await keyAgent(req, res);
+  if (!agent) return;
+  if (agent.status === "retired") return badRequest(res, "Retired agents cannot get new keys");
+  if (!isUuid(req.params.keyId)) return noSuchKey(res);
+  const { key, hash, prefix } = generateApiKey("agent");
+  const { data } = must(await supabase.rpc("rotate_agent_key", {
+    p_developer_id: req.developerId, p_agent_id: agent.id, p_key_id: req.params.keyId, p_key_hash: hash, p_key_prefix: prefix,
+  }));
+  if (data?.result === "not_found") return noSuchKey(res);
+  if (data?.result !== "rotated") throw new Error(`Key rotation failed: ${JSON.stringify(data)}`);
+  sendNewKey(res, agent.id, data.id, data.name, key);
+});
+
+app.post("/agents/:id/keys/:keyId/revoke", requireApiKey, async (req, res) => {
+  const agent = await keyAgent(req, res);
+  if (!agent) return;
+  if (!isUuid(req.params.keyId)) return noSuchKey(res);
+  // Only agent keys can be revoked here, so an admin cannot lock themselves out.
+  const { data } = must(await supabase.from("api_keys").update({ is_active: false, revoked_at: new Date().toISOString() })
+    .eq("id", req.params.keyId).eq("developer_id", req.developerId).eq("agent_id", agent.id).eq("scope", "agent").eq("is_active", true)
+    .select("id"));
+  if (!data?.length) return noSuchKey(res);
+  res.json({ success: true, message: "Key revoked" });
 });
 
 // ─── AUDIT ────────────────────────────────────────────────────────────────────

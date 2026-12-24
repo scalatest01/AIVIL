@@ -47,6 +47,14 @@ class AIVILPlanError extends AIVILError {
   }
 }
 
+// An agent key was used for something only an admin key may do.
+class AIVILPermissionError extends AIVILError {
+  constructor(msg) {
+    super(msg || "This operation needs an admin key", "AGENT_KEY_FORBIDDEN", 403);
+    this.name = "AIVILPermissionError";
+  }
+}
+
 // ─── FETCH WITH TIMEOUT ───────────────────────────────────────────────────────
 const fetchWithTimeout = async (url, opts, timeout) => {
   const ctrl  = new AbortController();
@@ -104,7 +112,8 @@ try {
 class AIVIL {
   /**
    * @param {Object} config
-   * @param {string} config.apiKey           - Your AIVIL API key (aivil_...)
+   * @param {string} config.apiKey           - Agent key (aivil_agt_...) inside an agent,
+   *                                           admin key (aivil_...) for managing agents
    * @param {string} [config.baseUrl]        - Custom API URL (default: api.aivildev.com)
    * @param {number} [config.timeout=8000]   - Request timeout in ms
    * @param {number} [config.retries=2]      - Retry attempts on network errors
@@ -182,6 +191,7 @@ class AIVIL {
     }
 
     if (res.status === 401) throw new AIVILAuthError(data.error);
+    if (res.status === 403 && data.code === "AGENT_KEY_FORBIDDEN") throw new AIVILPermissionError(data.error);
     if (res.status === 403) throw new AIVILPlanError(data.error);
     if (!res.ok) throw new AIVILError(data.error || `HTTP ${res.status}`, "API_ERROR", res.status);
 
@@ -221,7 +231,10 @@ class AIVIL {
     try {
       const data = await this._request("GET", `/agents/name/${encodeURIComponent(config.name)}`);
       if (data.agent) { this._log(`Found: ${data.agent.id}`); return { agent: data.agent, created: false }; }
-    } catch (e) { /* not found — create */ }
+    } catch (e) {
+      if (e instanceof AIVILPermissionError) throw e;
+      /* not found — create */
+    }
     const { agent } = await this.createAgent(config);
     this._log(`Created: ${agent.id}`);
     return { agent, created: true };
@@ -328,6 +341,31 @@ class AIVIL {
     return this._request("POST", `/agents/${agentId}/retire`, { reason });
   }
 
+  // ─── AGENT KEYS (admin key required) ──────────────────────────────────────
+  /**
+   * Create a restricted key for one agent. It can only audit that agent's
+   * actions and read its details. The key is returned once.
+   * @returns {Promise<{key, api_key}>}
+   */
+  async createAgentKey(agentId, name = "Agent key") {
+    return this._request("POST", `/agents/${agentId}/keys`, { name });
+  }
+
+  /** @returns {Promise<Array>} keys of one agent, without the secrets */
+  async listAgentKeys(agentId) {
+    const data = await this._request("GET", `/agents/${agentId}/keys`);
+    return data.keys || [];
+  }
+
+  /** Revoke a key and get its replacement. The old key stops working at once. */
+  async rotateAgentKey(agentId, keyId) {
+    return this._request("POST", `/agents/${agentId}/keys/${keyId}/rotate`, {});
+  }
+
+  async revokeAgentKey(agentId, keyId) {
+    return this._request("POST", `/agents/${agentId}/keys/${keyId}/revoke`, {});
+  }
+
   // ─── VERIFY (PUBLIC) ─────────────────────────────────────────────────────
   async verify(agentId) {
     const res = await fetchWithTimeout(`${this.baseUrl}/verify/${agentId}`, {}, this.timeout);
@@ -350,3 +388,4 @@ module.exports.AIVILError        = AIVILError;
 module.exports.AIVILTimeoutError = AIVILTimeoutError;
 module.exports.AIVILAuthError    = AIVILAuthError;
 module.exports.AIVILPlanError    = AIVILPlanError;
+module.exports.AIVILPermissionError = AIVILPermissionError;

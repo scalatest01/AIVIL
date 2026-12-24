@@ -11,6 +11,7 @@ const C = {
 const NAV_SECTIONS = [
   { id:"quickstart", label:"Quick Start" },
   { id:"mcp", label:"MCP Server ✦ New" },
+  { id:"agent-keys", label:"Admin & Agent Keys" },
   { id:"authentication", label:"Authentication" },
   { id:"agents", label:"Agents" },
   { id:"audit", label:"Audit" },
@@ -258,6 +259,10 @@ if (verdict.status === "BLOCKED") {
 
 // No code needed. No integration. Just the MCP URL.`}</Code>
 
+            <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginBottom:16 }}>
+              Give Claude an <a href="#agent-keys">agent key</a>, not your admin key. With it, Claude can audit its own actions and read its own agent. The create, audit log, suspend and policy tools need an admin key and are refused.
+            </p>
+
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Available Tools</h3>
             <MCPTool name="aivil_audit" desc="Audit any action before executing. Returns APPROVED, ESCALATE, or BLOCKED with full reason and policy flags."/>
             <MCPTool name="aivil_get_or_create" desc="Find an existing agent by name or create it if it doesn't exist. Idempotent — safe to call every time."/>
@@ -284,7 +289,7 @@ if (verdict.status === "BLOCKED") {
 
 // Then calls:
 // aivil_audit({
-//   api_key: "aivil_...",
+//   api_key: "aivil_agt_...",
 //   agent_id: "AGT-XXXXXXXX",
 //   action_type: "purchase",
 //   action_amount: 30,
@@ -353,6 +358,41 @@ gateway.aivildev.com/together   → api.together.xyz`}</Code>
             <Code lang="bash">curl https://gateway.aivildev.com/health</Code>
           </Section>
 
+          {/* Agent keys */}
+          <Section id="agent-keys" title="Admin Keys and Agent Keys">
+            <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:20 }}>
+              The key you receive at sign-up is an <b>admin key</b>. It can do everything on your account, including raising limits and reactivating a suspended agent. Never give it to an agent. Give each agent its own <b>agent key</b>.
+            </p>
+            <Code lang="text">{`An agent key (aivil_agt_...) belongs to one agent and can only:
+  POST /agents/:id/audit     submit audit requests for its own agent
+  GET  /agents/:id           read its own agent details
+  GET  /agents/name/:name    the same, looked up by its own name
+Everything else answers 403 with code AGENT_KEY_FORBIDDEN,
+including audit history, other agents, policy, suspend,
+reactivate, retire, agent creation and key management.`}</Code>
+
+            <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Create, rotate and revoke (admin key)</h3>
+            <Code lang="bash">{`# Create. The new key is shown once.
+curl -X POST https://api.aivildev.com/agents/AGT-ID/keys \\
+  -H "Authorization: Bearer $AIVIL_ADMIN_KEY" \\
+  -H "Content-Type: application/json" -d '{"name":"production"}'
+
+# List (never returns the secrets)
+curl https://api.aivildev.com/agents/AGT-ID/keys -H "Authorization: Bearer $AIVIL_ADMIN_KEY"
+
+# Replace a key. The old one stops working at once.
+curl -X POST https://api.aivildev.com/agents/AGT-ID/keys/KEY-ID/rotate -H "Authorization: Bearer $AIVIL_ADMIN_KEY"
+
+# Revoke
+curl -X POST https://api.aivildev.com/agents/AGT-ID/keys/KEY-ID/revoke -H "Authorization: Bearer $AIVIL_ADMIN_KEY"`}</Code>
+            <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginTop:12 }}>
+              The same actions are in the dashboard (the KEYS button on each agent) and in the SDK: <code>createAgentKey</code>, <code>listAgentKeys</code>, <code>rotateAgentKey</code>, <code>revokeAgentKey</code>.
+            </p>
+            <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginTop:12 }}>
+              <b>Upgrading:</b> existing keys are admin keys and keep working. An agent that still holds one is not restricted until you switch it to an agent key and remove the admin key from everywhere the agent can read.
+            </p>
+          </Section>
+
           {/* Authentication */}
           <Section id="authentication" title="Authentication">
             <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:20 }}>
@@ -368,7 +408,7 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Get your API key</h3>
             <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginBottom:12 }}>
-              Sign up at <a href="https://aivildev.com/signup">aivildev.com/signup</a>. Your API key is shown once on signup and also sent to your email. Store it securely.
+              Sign up at <a href="https://aivildev.com/signup">aivildev.com/signup</a>. Your admin key is shown once on signup. Store it securely, and give agents an agent key instead.
             </p>
 
             <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:16 }}>
@@ -722,6 +762,7 @@ curl https://mcp.aivildev.com`}</Code>
               {[
                 ["401", "Invalid API key", "Your API key is wrong or inactive"],
                 ["400", "Missing required field", "A required field is missing. Check name, role, owner"],
+                ["403", "Not allowed", "AGENT_KEY_FORBIDDEN: an agent key was used for something that needs an admin key. Also returned when a plan limit is reached"],
                 ["404", "Agent not found", "The agent ID does not exist or belongs to another developer"],
                 ["500", "Server error", "Something went wrong. Try again or contact support"],
               ].map(([code, title, desc], i, arr)=>(

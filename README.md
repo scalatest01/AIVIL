@@ -70,16 +70,44 @@ const aivil = new AIVIL({
 })
 ```
 
+## Admin keys and agent keys
+
+The key you get at sign-up is an **admin key**: it can raise limits, reactivate a suspended agent and manage everything else. **Never give it to an agent.** Create one **agent key** per agent and give the agent only that.
+
+```js
+// In your own setup script, with the admin key
+const admin = new AIVIL({ apiKey: process.env.AIVIL_ADMIN_KEY })
+const { api_key } = await admin.createAgentKey(agent.id, "production")   // shown once
+
+// In the agent, with its agent key
+const aivil = new AIVIL({ apiKey: process.env.AIVIL_API_KEY })           // aivil_agt_...
+await aivil.audit(agent.id, action)
+```
+
+| An agent key can | It gets 403 on |
+|---|---|
+| `POST /agents/:id/audit` for its own agent | creating, listing, suspending, reactivating or retiring agents |
+| `GET /agents/:id` for its own agent | changing a policy or limit, registering webhooks |
+| `GET /agents/name/:name` with its own name | audit history, account details, statistics |
+| | creating, listing, rotating or revoking keys |
+
+Manage keys with `createAgentKey`, `listAgentKeys`, `rotateAgentKey` and `revokeAgentKey`, with the **KEYS** button in the dashboard, or with `POST /agents/:id/keys`, `.../keys/:keyId/rotate` and `.../keys/:keyId/revoke`. `getOrCreate` works with an agent key only when the agent already exists under that name.
+
+**Existing keys are admin keys and keep working.** Until each agent is switched to an agent key, it can still change its own limits.
+
+**Running your own server:** run `migrations/001_record_audit.sql` and then `migrations/002_agent_keys.sql` in the Supabase SQL Editor before deploying. A new, empty database needs only `schema.sql`.
+
 ## Error Handling
 
 ```js
-const { AIVILAuthError, AIVILPlanError, AIVILTimeoutError } = require('aivil')
+const { AIVILAuthError, AIVILPlanError, AIVILPermissionError, AIVILTimeoutError } = require('aivil')
 
 try {
   const verdict = await aivil.audit(agent.id, action)
 } catch (e) {
   if (e instanceof AIVILAuthError)    console.error("Invalid API key")
   if (e instanceof AIVILPlanError)    console.error("Plan limit —", e.upgradeUrl)
+  if (e instanceof AIVILPermissionError) console.error("This needs an admin key")
   if (e instanceof AIVILTimeoutError) console.error("Request timed out")
 }
 ```

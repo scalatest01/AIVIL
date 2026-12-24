@@ -12,7 +12,7 @@ let nextPort = 4100;
 async function boot(extraEnv = {}) {
   const supabase = await fake.start(SERVICE_KEY);
   const port = nextPort++;
-  const ctx = { supabase, log: "" };
+  const ctx = { supabase, log: "", url: `http://127.0.0.1:${port}` };
   const server = spawn(process.execPath, [path.join(ROOT, "server-final.js")], {
     cwd: __dirname,
     env: {

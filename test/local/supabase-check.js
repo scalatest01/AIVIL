@@ -90,6 +90,7 @@ const check = async (name, fn) => {
 };
 
 const SIGNATURE = "public.record_audit(uuid,text,jsonb,numeric,jsonb,timestamptz,jsonb)";
+const ROTATE_SIGNATURE = "public.rotate_agent_key(uuid,text,uuid,text,text)";
 const TABLES = ["developers", "api_keys", "agents", "audit_log", "policy_history"];
 
 // Counts only; no row contents.
@@ -161,6 +162,7 @@ async function main(cfg) {
     ? fs.readFileSync(path.join(ROOT, "schema.sql"), "utf8")
     : execFileSync("git", ["show", `${BEFORE_RECORD_AUDIT}:schema.sql`], { cwd: ROOT, encoding: "utf8", env: safety.baseEnv(process.env) });
   const migration = fs.readFileSync(path.join(ROOT, "migrations", "001_record_audit.sql"), "utf8");
+  const keyMigration = fs.readFileSync(path.join(ROOT, "migrations", "002_agent_keys.sql"), "utf8");
 
   // The server is started and its address checked before anything is written.
   const port = 4800 + crypto.randomInt(100);
@@ -209,6 +211,8 @@ async function main(cfg) {
     }
     await check("migration applies", () => psql(migration).then(() => ""));
     await check("migration applies a second time", () => psql(migration).then(() => ""));
+    await check("agent key migration applies", () => psql(keyMigration).then(() => ""));
+    await check("agent key migration applies a second time", () => psql(keyMigration).then(() => ""));
   }
 
   await check("function security settings and EXECUTE permissions", async () => {
@@ -222,6 +226,15 @@ async function main(cfg) {
     assert.equal(fn.security_definer, false);
     assert.deepEqual(fn.settings, ["search_path=public, pg_temp"]);
     assert.deepEqual([fn.public_grants, fn.anon, fn.authenticated, fn.service_role], [0, false, false, true]);
+  });
+
+  await check("only service_role may rotate keys", async () => {
+    const [fn] = await query(`select prosecdef as security_definer,
+      has_function_privilege('anon', '${ROTATE_SIGNATURE}', 'execute') as anon,
+      has_function_privilege('authenticated', '${ROTATE_SIGNATURE}', 'execute') as authenticated,
+      has_function_privilege('service_role', '${ROTATE_SIGNATURE}', 'execute') as service_role
+      from pg_proc where proname = 'rotate_agent_key' and pronamespace = 'public'::regnamespace`);
+    assert.deepEqual([fn.security_definer, fn.anon, fn.authenticated, fn.service_role], [false, false, false, true]);
   });
 
     const call = async (method, route, key, body) => {
@@ -362,6 +375,37 @@ async function main(cfg) {
       assert.equal(r.result, "not_found");
     });
 
+    let agentKey;
+    await check("an agent key audits and reads only its own agent", async () => {
+      const made = await call("POST", `/agents/${other}/keys`, b.key, { name: "check" });
+      redactor.add(made.body?.api_key);
+      assert.equal(made.status, 200, made.text);
+      agentKey = { id: made.body.key.id, secret: made.body.api_key };
+      const own = await call("POST", `/agents/${other}/audit`, agentKey.secret, { action: { type: "search" } });
+      assert.equal(own.body?.verdict?.status, "APPROVED", own.text);
+      assert.equal((await call("GET", `/agents/${other}`, agentKey.secret)).status, 200);
+      const unchanged = JSON.stringify(await state(flood33));
+      for (const [method, route, body] of [
+        ["POST", `/agents/${flood33}/audit`, { action: { type: "search" } }], ["GET", `/agents/${flood33}`],
+        ["GET", "/agents"], ["PATCH", `/agents/${other}/policy`, { policy: { spending_limit: 1000000 } }],
+        ["POST", `/agents/${other}/suspend`, {}], ["POST", `/agents/${other}/reactivate`, {}],
+        ["POST", `/agents/${other}/keys`, {}],
+      ]) {
+        const r = await call(method, route, agentKey.secret, body);
+        assert.equal(r.status, 403, `${method} ${route}: ${r.text}`);
+      }
+      assert.equal(JSON.stringify(await state(flood33)), unchanged);
+    });
+    await check("rotating and revoking an agent key stops the old key at once", async () => {
+      const next = await call("POST", `/agents/${other}/keys/${agentKey.id}/rotate`, b.key, {});
+      redactor.add(next.body?.api_key);
+      assert.equal(next.status, 200, next.text);
+      assert.equal((await call("GET", `/agents/${other}`, agentKey.secret)).status, 401);
+      assert.equal((await call("GET", `/agents/${other}`, next.body.api_key)).status, 200);
+      assert.equal((await call("POST", `/agents/${other}/keys/${next.body.key.id}/revoke`, b.key, {})).status, 200);
+      assert.equal((await call("GET", `/agents/${other}`, next.body.api_key)).status, 401);
+    });
+
     // A refusal counts only if PostgreSQL itself says "permission denied".
     const anon = cfg.TEST_ANON_KEY;
     const base = target.apiUrl;
@@ -394,6 +438,18 @@ async function main(cfg) {
         const verdict = safety.classifyDenial(res.status, text);
         assert.notEqual(verdict, "allowed", `the call was accepted: ${text}`);
         assert.equal(JSON.stringify(await state(main_)), unchanged);
+        if (verdict !== "denied") throw new Unverified(`${describe(res.status, text)} does not prove permission was refused`);
+        return describe(res.status, text);
+      });
+      await check(`${who} cannot call rotate_agent_key`, async () => {
+        signedIn();
+        const res = await fetch(`${base}/rest/v1/rpc/rotate_agent_key`, {
+          method: "POST", headers,
+          body: JSON.stringify({ p_developer_id: a.id, p_agent_id: main_, p_key_id: crypto.randomUUID(), p_key_hash: "x", p_key_prefix: "x" }),
+        });
+        const text = await res.text();
+        const verdict = safety.classifyDenial(res.status, text);
+        assert.notEqual(verdict, "allowed", `the call was accepted: ${text}`);
         if (verdict !== "denied") throw new Unverified(`${describe(res.status, text)} does not prove permission was refused`);
         return describe(res.status, text);
       });
