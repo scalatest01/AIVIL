@@ -91,6 +91,7 @@ const check = async (name, fn) => {
 
 const SIGNATURE = "public.record_audit(uuid,text,jsonb,numeric,jsonb,timestamptz,jsonb)";
 const ROTATE_SIGNATURE = "public.rotate_agent_key(uuid,text,uuid,text,text)";
+const ROTATE_ADMIN_SIGNATURE = "public.rotate_admin_key(uuid,uuid,text,text)";
 const TABLES = ["developers", "api_keys", "agents", "audit_log", "policy_history"];
 
 // Counts only; no row contents.
@@ -163,6 +164,7 @@ async function main(cfg) {
     : execFileSync("git", ["show", `${BEFORE_RECORD_AUDIT}:schema.sql`], { cwd: ROOT, encoding: "utf8", env: safety.baseEnv(process.env) });
   const migration = fs.readFileSync(path.join(ROOT, "migrations", "001_record_audit.sql"), "utf8");
   const keyMigration = fs.readFileSync(path.join(ROOT, "migrations", "002_agent_keys.sql"), "utf8");
+  const adminMigration = fs.readFileSync(path.join(ROOT, "migrations", "003_admin_key_rotation.sql"), "utf8");
 
   // The server is started and its address checked before anything is written.
   const port = 4800 + crypto.randomInt(100);
@@ -213,6 +215,8 @@ async function main(cfg) {
     await check("migration applies a second time", () => psql(migration).then(() => ""));
     await check("agent key migration applies", () => psql(keyMigration).then(() => ""));
     await check("agent key migration applies a second time", () => psql(keyMigration).then(() => ""));
+    await check("admin key migration applies", () => psql(adminMigration).then(() => ""));
+    await check("admin key migration applies a second time", () => psql(adminMigration).then(() => ""));
   }
 
   await check("function security settings and EXECUTE permissions", async () => {
@@ -229,12 +233,14 @@ async function main(cfg) {
   });
 
   await check("only service_role may rotate keys", async () => {
-    const [fn] = await query(`select prosecdef as security_definer,
-      has_function_privilege('anon', '${ROTATE_SIGNATURE}', 'execute') as anon,
-      has_function_privilege('authenticated', '${ROTATE_SIGNATURE}', 'execute') as authenticated,
-      has_function_privilege('service_role', '${ROTATE_SIGNATURE}', 'execute') as service_role
-      from pg_proc where proname = 'rotate_agent_key' and pronamespace = 'public'::regnamespace`);
-    assert.deepEqual([fn.security_definer, fn.anon, fn.authenticated, fn.service_role], [false, false, false, true]);
+    for (const [name, signature] of [["rotate_agent_key", ROTATE_SIGNATURE], ["rotate_admin_key", ROTATE_ADMIN_SIGNATURE]]) {
+      const [fn] = await query(`select prosecdef as security_definer,
+        has_function_privilege('anon', '${signature}', 'execute') as anon,
+        has_function_privilege('authenticated', '${signature}', 'execute') as authenticated,
+        has_function_privilege('service_role', '${signature}', 'execute') as service_role
+        from pg_proc where proname = '${name}' and pronamespace = 'public'::regnamespace`);
+      assert.deepEqual([fn.security_definer, fn.anon, fn.authenticated, fn.service_role], [false, false, false, true], name);
+    }
   });
 
     const call = async (method, route, key, body) => {
@@ -406,6 +412,25 @@ async function main(cfg) {
       assert.equal((await call("GET", `/agents/${other}`, next.body.api_key)).status, 401);
     });
 
+    await check("admin keys are managed only with the owner's login and password", async () => {
+      const login = await call("POST", "/auth/login", null, { email: b.email, password: b.password });
+      redactor.add(login.body?.token);
+      assert.equal(login.status, 200, login.text);
+      const session = login.body.token;
+      assert.equal((await call("GET", "/account/keys", b.key)).status, 403);
+      assert.equal((await call("POST", "/account/keys", session, { password: "wrong-password" })).status, 403);
+      const made = await call("POST", "/account/keys", session, { password: b.password, name: "check" });
+      redactor.add(made.body?.api_key);
+      assert.equal(made.status, 200, made.text);
+      const next = await call("POST", `/account/keys/${made.body.key.id}/rotate`, session, { password: b.password });
+      redactor.add(next.body?.api_key);
+      assert.equal(next.status, 200, next.text);
+      assert.equal((await call("GET", "/agents", made.body.api_key)).status, 401);
+      assert.equal((await call("GET", "/agents", next.body.api_key)).status, 200);
+      assert.equal((await call("POST", `/account/keys/${next.body.key.id}/revoke`, session, { password: b.password })).status, 200);
+      assert.equal((await call("GET", "/agents", next.body.api_key)).status, 401);
+    });
+
     // A refusal counts only if PostgreSQL itself says "permission denied".
     const anon = cfg.TEST_ANON_KEY;
     const base = target.apiUrl;
@@ -446,6 +471,18 @@ async function main(cfg) {
         const res = await fetch(`${base}/rest/v1/rpc/rotate_agent_key`, {
           method: "POST", headers,
           body: JSON.stringify({ p_developer_id: a.id, p_agent_id: main_, p_key_id: crypto.randomUUID(), p_key_hash: "x", p_key_prefix: "x" }),
+        });
+        const text = await res.text();
+        const verdict = safety.classifyDenial(res.status, text);
+        assert.notEqual(verdict, "allowed", `the call was accepted: ${text}`);
+        if (verdict !== "denied") throw new Unverified(`${describe(res.status, text)} does not prove permission was refused`);
+        return describe(res.status, text);
+      });
+      await check(`${who} cannot call rotate_admin_key`, async () => {
+        signedIn();
+        const res = await fetch(`${base}/rest/v1/rpc/rotate_admin_key`, {
+          method: "POST", headers,
+          body: JSON.stringify({ p_developer_id: a.id, p_key_id: crypto.randomUUID(), p_key_hash: "x", p_key_prefix: "x" }),
         });
         const text = await res.text();
         const verdict = safety.classifyDenial(res.status, text);

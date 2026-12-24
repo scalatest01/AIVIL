@@ -80,7 +80,7 @@ From the repository folder:
 
 | Command | What it proves | What it creates |
 |---|---|---|
-| `--init` | an existing database upgrades | the tables from before `record_audit`, then migrations 001 and 002, each twice |
+| `--init` | an existing database upgrades | the tables from before `record_audit`, then migrations 001, 002 and 003, each twice |
 | `--init --fresh` | a new installation works | only the current `schema.sql`, then checks grants and row level security |
 
 Each mode needs its own new project. Never reuse the project of the other mode.

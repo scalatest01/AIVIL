@@ -689,6 +689,105 @@ function AgentKeys({ agent, apiKey, onClose }) {
   );
 }
 
+// ─── ADMIN KEYS ───────────────────────────────────────────────────────────────
+// Needs the account's email and password, never an API key. The session token is
+// held only in this component, so leaving the screen forgets it.
+function AdminKeys() {
+  const [token, setToken] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [keys, setKeys] = useState([]);
+  const [newKey, setNewKey] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const button = { background:"transparent", border:`1px solid ${C.border}`, borderRadius:4, color:C.textMid, padding:"6px 12px", cursor:"pointer", fontSize:9, letterSpacing:1, fontFamily:"'JetBrains Mono',monospace" };
+  const input = { width:"100%", background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"8px 12px", marginBottom:8, fontFamily:"'JetBrains Mono',monospace" };
+
+  const signOut = (message = "") => { setToken(""); setPassword(""); setNewKey(""); setKeys([]); setError(message); };
+
+  const load = async (session) => {
+    const data = await api("GET", "/account/keys", null, session);
+    if (data.code === "SESSION_EXPIRED") signOut(data.error);
+    else if (data.error) setError(data.error);
+    else setKeys(data.keys);
+  };
+
+  const run = async (work) => {
+    setBusy(true); setError("");
+    try { await work(); } catch (e) { setError("Cannot connect to AIVIL server."); }
+    setBusy(false);
+  };
+
+  const signIn = () => run(async () => {
+    const data = await api("POST", "/auth/login", { email, password });
+    setPassword("");
+    if (!data.token) return setError(data.error || "Sign-in failed");
+    setToken(data.token);
+    await load(data.token);
+  });
+
+  // Every change asks for the password again.
+  const change = (route, body, question) => run(async () => {
+    if (!password) return setError("Enter your password first.");
+    if (question && !window.confirm(question)) return;
+    setNewKey("");
+    const data = await api("POST", route, { ...body, password }, token);
+    setPassword("");
+    if (data.code === "SESSION_EXPIRED") return signOut(data.error);
+    if (data.error) return setError(data.error);
+    if (data.api_key) setNewKey(data.api_key);
+    setName("");
+    await load(token);
+  });
+
+  return (
+    <div>
+      {error && <div style={{ fontSize:11, color:C.red, fontFamily:"'JetBrains Mono',monospace", marginBottom:10 }}>{error}</div>}
+      {!token ? (
+        <div>
+          <div style={{ fontSize:12, color:C.textMid, marginBottom:10 }}>Sign in with your email and password to manage admin keys.</div>
+          <input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Email" style={input}/>
+          <input type="password" value={password} onChange={e=>setPassword(e.target.value)} onKeyDown={e=>e.key==="Enter"&&signIn()} placeholder="Password" style={input}/>
+          <button disabled={busy} onClick={signIn} style={{ ...button, color:C.gold, border:`1px solid ${C.gold}44` }}>SIGN IN</button>
+        </div>
+      ) : (
+        <div>
+          {newKey && (
+            <div style={{ background:C.bg, border:`1px solid ${C.red}33`, borderRadius:6, padding:14, marginBottom:12 }}>
+              <div style={{ fontSize:10, color:C.red, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:8 }}>⚠ SAVE NOW — SHOWN ONCE</div>
+              <div style={{ fontSize:11, color:C.text, fontFamily:"'JetBrains Mono',monospace", wordBreak:"break-all", marginBottom:8 }}>{newKey}</div>
+              <button onClick={()=>navigator.clipboard.writeText(newKey)} style={button}>COPY</button>
+            </div>
+          )}
+          <input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Password (needed for every change)" autoComplete="current-password" style={input}/>
+          <div style={{ display:"flex", gap:8 }}>
+            <input value={name} maxLength={100} onChange={e=>setName(e.target.value)} placeholder="Name for a new admin key" style={{ ...input, flex:1 }}/>
+            <button disabled={busy} onClick={()=>change("/account/keys", name.trim() ? { name: name.trim() } : {})} style={{ ...button, color:C.gold, border:`1px solid ${C.gold}44`, marginBottom:8 }}>CREATE KEY</button>
+          </div>
+          {keys.map(k => (
+            <div key={k.id} style={{ display:"flex", alignItems:"center", gap:10, borderTop:`1px solid ${C.border}`, padding:"10px 0" }}>
+              <div style={{ flex:1 }}>
+                <div style={{ fontSize:13, color:k.is_active?C.text:C.textDim }}>{k.name}</div>
+                <div style={{ fontSize:10, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>
+                  {k.key_prefix}… · created {fmt(k.created_at)} · {k.is_active ? (k.last_used_at ? "last used " + fmt(k.last_used_at) : "never used") : "revoked"}
+                </div>
+              </div>
+              {k.is_active && (
+                <>
+                  <button disabled={busy} onClick={()=>change(`/account/keys/${k.id}/rotate`, {}, "Replace this admin key? The current one stops working at once.")} style={button}>ROTATE</button>
+                  <button disabled={busy} onClick={()=>change(`/account/keys/${k.id}/revoke`, {}, "Revoke this admin key? Everything using it stops working at once.")} style={{ ...button, color:C.red }}>REVOKE</button>
+                </>
+              )}
+            </div>
+          ))}
+          <button onClick={()=>signOut()} style={{ ...button, marginTop:8 }}>SIGN OUT OF KEY MANAGEMENT</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── AGENTS SCREEN ────────────────────────────────────────────────────────────
 function AgentsScreen({ agents, apiKey, onRefresh, setActive }) {
   const [creating, setCreating] = useState(false);
@@ -955,16 +1054,9 @@ function SecurityScreen({ agents, auditLogs, apiKey, onRefresh }) {
 function SettingsScreen({ developer, apiKey, onLogout }) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleteInput, setDeleteInput] = useState("");
-  const [copied, setCopied] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
   const [pwForm, setPwForm] = useState({ current:"", newPw:"", confirm:"" });
   const [pwMsg, setPwMsg] = useState("");
-
-  const copyKey = () => {
-    navigator.clipboard.writeText(apiKey);
-    setCopied(true);
-    setTimeout(()=>setCopied(false), 2000);
-  };
 
   return (
     <div style={{ animation:"fadeUp 0.3s ease" }}>
@@ -996,12 +1088,12 @@ function SettingsScreen({ developer, apiKey, onLogout }) {
         <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:24 }}>
           <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:16 }}>ADMIN API KEY</div>
           <div style={{ background:C.bg, border:`1px solid ${C.border}`, borderRadius:5, padding:"10px 14px", marginBottom:12, display:"flex", justifyContent:"space-between", alignItems:"center" }}>
-            <span style={{ fontSize:11, color:C.textMid, fontFamily:"'JetBrains Mono',monospace" }}>{apiKey?.slice(0,20)}••••••••••••••••••••••••••••••••</span>
-            <button onClick={copyKey} style={{ background:copied?`${C.green}22`:C.goldDim, border:`1px solid ${copied?C.green:C.gold}44`, borderRadius:4, color:copied?C.green:C.gold, padding:"5px 12px", cursor:"pointer", fontSize:9, letterSpacing:1, fontFamily:"'JetBrains Mono',monospace" }}>{copied?"✓ COPIED":"COPY"}</button>
+            <span style={{ fontSize:11, color:C.textMid, fontFamily:"'JetBrains Mono',monospace" }}>{apiKey?.slice(0,12)}••••••••••••••••••••••••••••••••</span>
           </div>
           <div style={{ fontSize:10, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>
             This key controls your whole account. Never give it to an agent: create an agent key with the KEYS button under My Agents.
           </div>
+          {apiKey !== DEMO_KEY && <div style={{ marginTop:16 }}><AdminKeys/></div>}
         </div>
         <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:24 }}>
           <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:16 }}>PASSWORD</div>
@@ -1246,6 +1338,7 @@ export default function RealDashboard() {
   const [keyInput, setKeyInput] = useState("");
   const [loginError, setLoginError] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
+  const [manageKeys, setManageKeys] = useState(false);
 
   const rogueCount = agents.filter(a=>a.status==="suspended").length;
 
@@ -1331,6 +1424,12 @@ export default function RealDashboard() {
           <button onClick={handleLogin} disabled={loginLoading} style={{ width:"100%", background:loginLoading?C.border:C.gold, border:"none", borderRadius:4, color:loginLoading?C.textDim:C.bg, padding:"11px", cursor:loginLoading?"not-allowed":"pointer", fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, marginBottom:16 }}>
             {loginLoading?"CONNECTING…":"ENTER DASHBOARD →"}
           </button>
+          <div style={{ marginBottom:14 }}>
+            <button onClick={()=>setManageKeys(!manageKeys)} style={{ background:"transparent", border:"none", color:C.textMid, cursor:"pointer", fontSize:10, padding:0, marginBottom:8, fontFamily:"'JetBrains Mono',monospace" }}>
+              {manageKeys ? "▲" : "▼"} Lost or revoked your key?
+            </button>
+            {manageKeys && <AdminKeys/>}
+          </div>
           <div style={{ background:C.goldDim, border:`1px solid ${C.gold}22`, borderRadius:5, padding:12, marginBottom:14 }}>
             <div style={{ fontSize:10, color:C.gold, fontFamily:"'JetBrains Mono',monospace", lineHeight:1.8 }}>
               Don't have an API key? Sign up at{" "}<a href="/signup" style={{ color:C.gold }}>aivil-lake.vercel.app/signup</a>{" "}to get one instantly.

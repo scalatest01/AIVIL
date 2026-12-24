@@ -365,7 +365,7 @@ app.post("/auth/register", registerLimiter, authLimiter, async (req, res) => {
 
   try { sendWelcomeEmail(email, name, key); } catch (e) { console.error("Welcome email failed:", e.message); }
 
-  res.json({
+  res.set("Cache-Control", "no-store").json({
     success: true,
     developer: { id: dev.id, email: dev.email, name: dev.name },
     api_key: key,
@@ -673,6 +673,118 @@ app.post("/agents/:id/keys/:keyId/revoke", requireApiKey, async (req, res) => {
     .eq("id", req.params.keyId).eq("developer_id", req.developerId).eq("agent_id", agent.id).eq("scope", "agent").eq("is_active", true)
     .select("id"));
   if (!data?.length) return noSuchKey(res);
+  res.json({ success: true, message: "Key revoked" });
+});
+
+// ─── ADMIN KEYS (account owner only) ──────────────────────────────────────────
+// No API key works here, not even an admin key: whoever holds a leaked key must
+// not be able to replace it or lock the owner out. These routes take the session
+// token from /auth/login, and every change also needs the password.
+const requireOwner = async (req, res, next) => {
+  const auth = req.headers.authorization;
+  const token = auth?.startsWith("Bearer ") ? auth.slice(7) : "";
+  if (token.startsWith("aivil_")) {
+    return res.status(403).json({ error: "API keys cannot manage admin keys. Sign in with your email and password.", code: "LOGIN_REQUIRED" });
+  }
+  const expired = () => res.status(401).json({ error: "Sign in again: your session is missing or has expired", code: "SESSION_EXPIRED" });
+  if (!token || token.length > 4096) return expired();
+  const { data, error } = await supabase.auth.getUser(token);
+  if (error || !data?.user?.id || !data.user.email) return expired();
+  const { data: dev } = must(await supabase.from("developers").select("id").eq("id", data.user.id).single());
+  if (!dev) return res.status(403).json({ error: "This login has no developer account" });
+  req.developerId = dev.id;
+  req.ownerEmail  = data.user.email;
+  res.set("Cache-Control", "no-store");
+  next();
+};
+
+// Counts wrong passwords only. Counted per account and address, so guessing from
+// elsewhere cannot lock the owner out.
+const passwordFailureLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, max: 5,
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (req, res) => !res.locals.wrongPassword,
+  keyGenerator: (req) => `${req.developerId}|${byIp(req)}`,
+  message: { error: "Too many wrong passwords. Try again in 15 minutes.", code: "REAUTH_LIMITED" },
+  standardHeaders: true, legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
+});
+
+const requirePassword = async (req, res, next) => {
+  const password = req.body?.password;
+  if (!validStr(password, 128)) return badRequest(res, "password is required for this action");
+  const client = newAuthClient();
+  const { data, error } = await client.auth.signInWithPassword({ email: req.ownerEmail, password });
+  // Only a refused password counts as a guess. An outage is not the owner's fault.
+  if (error && error.status !== 400) {
+    console.error("Password check failed:", error.message);
+    return res.status(503).json({ error: "The password could not be checked. Try again." });
+  }
+  if (error || data?.user?.id !== req.developerId) {
+    res.locals.wrongPassword = true;
+    return res.status(403).json({ error: "Wrong password", code: "REAUTH_FAILED" });
+  }
+  // The check opened a session of its own; end it.
+  await client.auth.signOut({ scope: "local" }).catch(() => {});
+  next();
+};
+
+const onlyFields = (req, res, fields) => {
+  const stray = Object.keys(req.body || {}).find((k) => !fields.includes(k));
+  if (stray !== undefined) badRequest(res, `Unexpected field: ${stray.slice(0, 50)}`);
+  return stray === undefined;
+};
+const noSuchAdminKey = (res) => res.status(404).json({ error: "No active admin key with that id" });
+const logAdminKey = (req, what, id) => console.log(`Admin key ${what}: developer=${req.developerId} key=${id}`);
+// The key itself is returned here once and only its hash is stored.
+const sendNewAdminKey = (res, id, name, key) => res.json({
+  success: true,
+  key: { id, name, scope: "admin" },
+  api_key: key,
+  message: "Save this admin key — it will not be shown again",
+});
+
+app.get("/account/keys", requireOwner, async (req, res) => {
+  const { data: keys } = must(await supabase.from("api_keys").select(KEY_COLUMNS).eq("developer_id", req.developerId).eq("scope", "admin").order("created_at", { ascending: false }));
+  res.json({ success: true, keys });
+});
+
+app.post("/account/keys", requireOwner, passwordFailureLimiter, requirePassword, async (req, res) => {
+  if (!onlyFields(req, res, ["password", "name"])) return;
+  const name = req.body.name === undefined ? "Admin key" : req.body.name;
+  if (!validStr(name, 100)) return badRequest(res, "name must be 1–100 characters");
+  const { key, hash, prefix } = generateApiKey("admin");
+  const { data, error } = await supabase.from("api_keys").insert({
+    developer_id: req.developerId, scope: "admin", name, key_hash: hash, key_prefix: prefix,
+  }).select("id").single();
+  if (error) throw new Error(`Admin key insert failed: ${error.message}`);
+  logAdminKey(req, "created", data.id);
+  sendNewAdminKey(res, data.id, name, key);
+});
+
+app.post("/account/keys/:keyId/rotate", requireOwner, passwordFailureLimiter, requirePassword, async (req, res) => {
+  if (!onlyFields(req, res, ["password"])) return;
+  if (!isUuid(req.params.keyId)) return noSuchAdminKey(res);
+  const { key, hash, prefix } = generateApiKey("admin");
+  const { data } = must(await supabase.rpc("rotate_admin_key", {
+    p_developer_id: req.developerId, p_key_id: req.params.keyId, p_key_hash: hash, p_key_prefix: prefix,
+  }));
+  if (data?.result === "not_found") return noSuchAdminKey(res);
+  if (data?.result !== "rotated") throw new Error(`Key rotation failed: ${JSON.stringify(data)}`);
+  logAdminKey(req, "rotated", `${req.params.keyId} -> ${data.id}`);
+  sendNewAdminKey(res, data.id, data.name, key);
+});
+
+// Revoking the last admin key is allowed, for emergencies: the owner can still
+// sign in and create a new one.
+app.post("/account/keys/:keyId/revoke", requireOwner, passwordFailureLimiter, requirePassword, async (req, res) => {
+  if (!onlyFields(req, res, ["password"])) return;
+  if (!isUuid(req.params.keyId)) return noSuchAdminKey(res);
+  const { data } = must(await supabase.from("api_keys").update({ is_active: false, revoked_at: new Date().toISOString() })
+    .eq("id", req.params.keyId).eq("developer_id", req.developerId).eq("scope", "admin").eq("is_active", true)
+    .select("id"));
+  if (!data?.length) return noSuchAdminKey(res);
+  logAdminKey(req, "revoked", req.params.keyId);
   res.json({ success: true, message: "Key revoked" });
 });
 

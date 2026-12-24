@@ -12,6 +12,7 @@ const NAV_SECTIONS = [
   { id:"quickstart", label:"Quick Start" },
   { id:"mcp", label:"MCP Server ✦ New" },
   { id:"agent-keys", label:"Admin & Agent Keys" },
+  { id:"admin-keys", label:"Managing Admin Keys" },
   { id:"authentication", label:"Authentication" },
   { id:"agents", label:"Agents" },
   { id:"audit", label:"Audit" },
@@ -390,6 +391,32 @@ curl -X POST https://api.aivildev.com/agents/AGT-ID/keys/KEY-ID/revoke -H "Autho
             </p>
             <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginTop:12 }}>
               <b>Upgrading:</b> existing keys are admin keys and keep working. An agent that still holds one is not restricted until you switch it to an agent key and remove the admin key from everywhere the agent can read.
+            </p>
+          </Section>
+
+          {/* Admin keys */}
+          <Section id="admin-keys" title="Managing Admin Keys">
+            <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:20 }}>
+              Admin keys are managed with your <b>email and password</b>. No API key can create, list, rotate or revoke them, so a leaked key cannot replace itself or lock you out. The dashboard has this under Settings, and on the sign-in screen if your key is lost.
+            </p>
+            <Code lang="bash">{`# 1. Sign in. The response holds a session token that expires.
+curl -X POST https://api.aivildev.com/auth/login \\
+  -H "Content-Type: application/json" -d '{"email":"you@example.com","password":"..."}'
+
+# 2. List (session token)
+curl https://api.aivildev.com/account/keys -H "Authorization: Bearer $SESSION_TOKEN"
+
+# 3. Create, rotate or revoke (session token AND password again)
+curl -X POST https://api.aivildev.com/account/keys \\
+  -H "Authorization: Bearer $SESSION_TOKEN" -H "Content-Type: application/json" \\
+  -d '{"name":"server","password":"..."}'
+# .../account/keys/KEY-ID/rotate   {"password":"..."}
+# .../account/keys/KEY-ID/revoke   {"password":"..."}`}</Code>
+            <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginTop:12 }}>
+              A new key is shown once; only its hash is stored. A revoked key stops working at once. Five wrong passwords pause key changes for 15 minutes.
+            </p>
+            <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginTop:12 }}>
+              <b>If an admin key leaked:</b> revoke it, then check what it could have changed: agent keys, policies and your webhook address stay as they are.
             </p>
           </Section>
 

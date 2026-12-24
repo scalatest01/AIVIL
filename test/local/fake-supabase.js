@@ -23,6 +23,7 @@ async function start(serviceKey) {
   );
   const jsonColumns = new Set(rows.map((r) => `${r.table_name}.${r.column_name}`));
   const users = new Map(); // email -> { id, email, password }
+  const expired = new Set(); // ids of users whose session has run out
 
   // Turns PostgREST filters (col=eq.value) into a WHERE clause.
   function where(params, values) {
@@ -129,7 +130,8 @@ async function start(serviceKey) {
       return req.headers.authorization === `Bearer ${serviceKey}`
         ? { status: 200, data: { users: [] } } : { status: 401, data: { msg: "not the service role" } };
     }
-    const byToken = () => [...users.values()].find((u) => req.headers.authorization === `Bearer user-token-${u.id}`);
+    const byToken = () => [...users.values()].find((u) => !expired.has(u.id) && req.headers.authorization === `Bearer user-token-${u.id}`);
+    if (req.method === "POST" && url.pathname === "/auth/v1/logout") return { status: 204 };
     if (req.method === "GET" && url.pathname === "/auth/v1/user") {
       const user = byToken();
       return user ? { status: 200, data: { id: user.id, email: user.email } } : { status: 403, data: { msg: "invalid token" } };
@@ -154,7 +156,10 @@ async function start(serviceKey) {
       try {
         const url = new URL(req.url, "http://localhost");
         const body = raw ? JSON.parse(raw) : {};
-        if (url.pathname.startsWith("/auth/")) out = auth(req, url, body);
+        if (url.pathname.startsWith("/auth/")) {
+          out = fail.has(`${req.method} ${url.pathname.split("/").pop()}`)
+            ? { status: 500, data: { msg: "auth unavailable" } } : auth(req, url, body);
+        }
         // Like row level security with no policies: only the service key gets in.
         else if (req.headers.authorization !== `Bearer ${serviceKey}`) {
           out = { status: 401, data: { code: "42501", message: "permission denied: not the service role" } };
@@ -180,7 +185,7 @@ async function start(serviceKey) {
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 
-  return { url: `http://127.0.0.1:${server.address().port}`, db, errors, fail, close: () => server.close() };
+  return { url: `http://127.0.0.1:${server.address().port}`, db, errors, fail, expired, close: () => server.close() };
 }
 
 module.exports = { start };

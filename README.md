@@ -95,7 +95,21 @@ Manage keys with `createAgentKey`, `listAgentKeys`, `rotateAgentKey` and `revoke
 
 **Existing keys are admin keys and keep working.** Until each agent is switched to an agent key, it can still change its own limits.
 
-**Running your own server:** run `migrations/001_record_audit.sql` and then `migrations/002_agent_keys.sql` in the Supabase SQL Editor before deploying. A new, empty database needs only `schema.sql`.
+### Managing admin keys
+
+Admin keys are managed with your **email and password**, never with an API key, so a leaked key cannot replace itself or lock you out. Use **Settings** in the dashboard (or the sign-in screen if your key is lost), or the API:
+
+| Request | Needs |
+|---|---|
+| `POST /auth/login` | email, password → session token |
+| `GET /account/keys` | session token |
+| `POST /account/keys` | session token and password |
+| `POST /account/keys/:keyId/rotate` | session token and password |
+| `POST /account/keys/:keyId/revoke` | session token and password |
+
+A new key is shown once and only its hash is stored. A revoked key stops working at once. If an admin key leaked, revoke it and then check what it could have changed: agent keys, policies and the webhook address stay as they are.
+
+**Running your own server:** run `migrations/001_record_audit.sql`, `002_agent_keys.sql` and `003_admin_key_rotation.sql`, in that order, in the Supabase SQL Editor before deploying. A new, empty database needs only `schema.sql`.
 
 ## Error Handling
 
