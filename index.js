@@ -285,7 +285,11 @@ class AIVIL {
     if (res.status === 401) throw new AIVILAuthError(data?.error);
     if (res.status === 403 && data?.code === "AGENT_KEY_FORBIDDEN") throw new AIVILPermissionError(data.error);
     if (res.status === 403) throw new AIVILPlanError(data?.error);
-    if (!res.ok) throw new AIVILError(data?.error || `HTTP ${res.status}`, "API_ERROR", res.status);
+    if (!res.ok) {
+      const refused = new AIVILError(data?.error || `HTTP ${res.status}`, "API_ERROR", res.status);
+      refused.reason = data?.code; // why, e.g. "MISMATCH" or "ALREADY_CLAIMED"
+      throw refused;
+    }
     if (data === null || typeof data !== "object") {
       throw new AIVILError(`Server returned an unexpected response (status ${res.status})`, "PARSE_ERROR", res.status);
     }
@@ -395,6 +399,37 @@ class AIVIL {
       failure = e;
     }
     return this._fallbackVerdict(agentId, fallback, failure, action);
+  }
+
+  // ─── APPROVALS ───────────────────────────────────────────────────────────
+  // An ESCALATE verdict may carry approval_id. The account owner decides in the
+  // dashboard; the SDK cannot. There is no fallback here: any failure throws.
+
+  /** @returns {Promise<Object>} status is "pending", "approved", "rejected", ... */
+  async getApproval(agentId, approvalId) {
+    const data = await this._request("GET", `/agents/${segment(agentId, "agentId")}/approvals/${segment(approvalId, "approvalId")}`);
+    return data.approval;
+  }
+
+  /**
+   * Take an approved request, once, just before acting. Proceed only if this
+   * resolves. Pass the same type, amount, domain and description you audited.
+   * If the answer is lost the approval may be used up: do not act.
+   */
+  async claimApproval(agentId, approvalId, action) {
+    const { type, amount, domain, description } = action || {};
+    const data = await this._request("POST", `/agents/${segment(agentId, "agentId")}/approvals/${segment(approvalId, "approvalId")}/claim`,
+      { action: { type, amount, domain, description } });
+    if (data.claimed !== true || data.approval_id !== approvalId) {
+      throw new AIVILError("The response did not confirm the claim. Do not proceed.", "BAD_RESPONSE", 502);
+    }
+    return data;
+  }
+
+  /** Say what happened: "executed" or "failed". AIVIL records it and does not verify it. */
+  async reportExecution(agentId, approvalId, outcome, reference) {
+    return this._request("POST", `/agents/${segment(agentId, "agentId")}/approvals/${segment(approvalId, "approvalId")}/result`,
+      { outcome, reference });
   }
 
   // ─── AUDIT LOG ───────────────────────────────────────────────────────────

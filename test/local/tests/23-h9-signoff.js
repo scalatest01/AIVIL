@@ -127,12 +127,16 @@ module.exports = [
   })],
 
   ["a database without migration 005 gives no verdict at the threshold", withAgent(async ({ s, audit, status }) => {
-    await s.supabase.db.exec(fs.readFileSync(path.join(ROOT, "migrations", "001_record_audit.sql"), "utf8"));
+    // Only the old function: the file as a whole refuses to run over migration 006.
+    const old = fs.readFileSync(path.join(ROOT, "migrations", "001_record_audit.sql"), "utf8").replace(/\r\n/g, "\n");
+    const now = fs.readFileSync(path.join(ROOT, "migrations", "006_approvals.sql"), "utf8").replace(/\r\n/g, "\n");
+    const fn = (text) => text.slice(text.indexOf("-- BEGIN record_audit"), text.indexOf("-- END record_audit"));
+    await s.supabase.db.exec(fn(old));
     const r = await audit({ type: "purchase", amount: 50 });
     assert.equal(r.status, 503, r.text);
     assert.deepEqual(await logs(s), []);
     assert.equal(await status(49), "APPROVED");
-    await s.supabase.db.exec(fs.readFileSync(path.join(ROOT, "migrations", "005_signoff_at_threshold.sql"), "utf8"));
+    await s.supabase.db.exec(fn(now));
     assert.equal(await status(50), "ESCALATE");
   })],
 
@@ -211,6 +215,35 @@ module.exports = [
       assert.equal((await ask(10)).verdict, "ESCALATE");
     });
   })],
+
+  ["an approval can be followed end to end over MCP, which cannot decide one", withAgent(async ({ s, admin, id }) => {
+    await withMcp(s.url, async (tool) => {
+      const { body } = await s.call("POST", `/agents/${id}/keys`, { key: admin, body: { name: "k" } });
+      const base = { api_key: body.api_key, agent_id: id };
+      const action = { ...base, action_type: "purchase", action_amount: 60, description: "x" };
+      const asked = await tool("aivil_audit", action);
+      assert.deepEqual([asked.verdict, asked.proceed], ["ESCALATE", false], JSON.stringify(asked));
+      const ids = { ...base, approval_id: asked.approval_id };
+      assert.deepEqual([(await tool("aivil_get_approval", ids)).status, (await tool("aivil_claim_approval", { ...action, ...ids })).proceed], ["pending", false]);
+      const [{ id: dev }] = await rows(s, "select id from developers");
+      const approved = await s.call("POST", `/approvals/${asked.approval_id}/approve`, { key: s.supabase.accessToken(dev), body: { password: "local-test-password" } });
+      assert.equal(approved.status, 200, approved.text);
+      assert.equal((await tool("aivil_get_approval", ids)).proceed, false, "approved is not yet permission");
+      assert.equal((await tool("aivil_claim_approval", { ...action, ...ids, action_amount: 61 })).proceed, false);
+      assert.equal((await tool("aivil_claim_approval", { ...action, ...ids })).proceed, true);
+      assert.equal((await tool("aivil_claim_approval", { ...action, ...ids })).proceed, false);
+      assert.equal((await tool("aivil_report_execution", { ...ids, outcome: "executed" })).status, "reported_executed");
+      const bad = await tool("aivil_claim_approval", { ...action, ...ids, approval_id: "../../x" });
+      assert.deepEqual([bad.proceed, bad.isError], [false, true]);
+    });
+  })],
+
+  ["MCP offers the threshold wherever it offers the limit, and no way to decide", async () => {
+    const source = fs.readFileSync(path.join(ROOT, "mcp-server.js"), "utf8");
+    assert.equal(source.match(/spending_limit: \{ type:/g).length, 3);
+    assert.equal(source.match(/requires_human_signoff_over: \{ type:/g).length, 3);
+    assert.doesNotMatch(source, /per transaction|\/approvals\/[^\`]*\/(approve|reject)|name: "aivil_(approve|reject)/);
+  }],
 
   ["MCP says do not proceed for every answer that is not a verdict", async () => withStub(async (stub) => {
     await withMcp(stub.url, async (tool) => {

@@ -354,6 +354,7 @@ function Sidebar({ active, setActive, rogueCount }) {
     { id:"live", icon:"◎", label:"Live Feed" },
     { id:"overview", icon:"⊞", label:"Overview" },
     { id:"agents", icon:"◈", label:"My Agents" },
+    { id:"approvals", icon:"☑", label:"Approvals" },
     { id:"audit", icon:"⊠", label:"Audit Log" },
     { id:"security", icon:"◉", label:"Security", badge:rogueCount },
     { id:"settings", icon:"⊟", label:"Settings" },
@@ -793,6 +794,137 @@ function AdminKeys() {
             </div>
           ))}
           <button onClick={()=>signOut()} style={{ ...button, marginTop:8 }}>SIGN OUT OF KEY MANAGEMENT</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── APPROVALS ────────────────────────────────────────────────────────────────
+// Text written by an agent is shown with hidden and direction-changing
+// characters spelled out, so it cannot read differently from what it is.
+const plain = (text) => String(text || "").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g,
+  (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
+const APPROVAL_LABELS = {
+  pending: ["WAITING FOR YOU", C.gold],
+  approved: ["APPROVED · NOT YET TAKEN", C.blue],
+  claimed: ["TAKEN BY AGENT · OUTCOME NOT REPORTED", C.amber],
+  reported_executed: ["AGENT SAYS DONE · NOT VERIFIED", C.green],
+  reported_failed: ["AGENT SAYS FAILED · NOT VERIFIED", C.red],
+  rejected: ["REJECTED", C.red],
+  expired: ["EXPIRED", C.textDim],
+  cancelled: ["CANCELLED", C.textDim],
+};
+
+// Needs the account's email and password, never an API key. The session token is
+// held only in this component.
+function ApprovalsScreen() {
+  const [token, setToken] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [approvals, setApprovals] = useState([]);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const mono = { fontFamily:"'JetBrains Mono',monospace" };
+  const button = { background:"transparent", border:`1px solid ${C.border}`, borderRadius:4, color:C.textMid, padding:"7px 14px", cursor:"pointer", fontSize:10, letterSpacing:1, ...mono };
+  const input = { width:"100%", background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"8px 12px", marginBottom:8, ...mono };
+
+  const signOut = (message = "") => { setToken(""); setPassword(""); setApprovals([]); setNotice(""); setError(message); };
+
+  const load = async (session) => {
+    const data = await api("GET", "/approvals?limit=100", null, session);
+    if (data.code === "SESSION_EXPIRED") return signOut(data.error);
+    if (data.error) return setError(data.error);
+    setApprovals(data.approvals);
+  };
+
+  const run = async (work) => {
+    setBusy(true); setError(""); setNotice("");
+    try { await work(); } catch (e) { setError("Could not reach AIVIL. Nothing is confirmed: refresh to check."); }
+    setBusy(false);
+  };
+
+  const signIn = () => run(async () => {
+    const data = await api("POST", "/auth/login", { email, password });
+    setPassword("");
+    if (!data.token) return setError(data.error || "Sign-in failed");
+    setToken(data.token);
+    await load(data.token);
+  });
+
+  const decide = (request, verb) => run(async () => {
+    if (verb === "approve") {
+      if (!password) return setError("Enter your password to approve.");
+      if (!window.confirm(`Approve $${request.action.amount} for ${plain(request.agent_name || request.agent_id)}? It can then be used once.`)) return;
+    }
+    const data = await api("POST", `/approvals/${request.id}/${verb}`, verb === "approve" ? { password } : {}, token);
+    setPassword("");
+    if (data.code === "SESSION_EXPIRED") return signOut(data.error);
+    await load(token);
+    if (data.success) setNotice(data.message);
+    else setError(data.error || "Nothing was changed.");
+  });
+
+  const pending = approvals.filter(a => a.status === "pending");
+  const card = (a) => {
+    const [label, color] = APPROVAL_LABELS[a.status] || [a.status, C.textDim];
+    return (
+      <div key={a.id} data-approval={a.id} style={{ background:C.card, border:`1px solid ${a.status === "pending" ? C.gold + "55" : C.border}`, borderRadius:8, padding:18, marginBottom:10 }}>
+        <div style={{ display:"flex", justifyContent:"space-between", gap:12, marginBottom:8 }}>
+          <div style={{ fontSize:20, color:C.text, ...mono }}>${a.action.amount}</div>
+          <Badge label={label} color={color}/>
+        </div>
+        {[["Agent", `${plain(a.agent_name)} (${a.agent_id})`], ["Type (from agent)", plain(a.action.type)],
+          ["Domain (from agent)", plain(a.action.domain) || "none given"], ["Description (from agent)", plain(a.action.description) || "none given"],
+          ["Why it needs you", a.policy_reason], ["Asked", fmtTime(a.created_at)],
+          ...(a.status === "pending" ? [["Expires", fmtTime(a.expires_at)]] : []),
+          ...(a.status === "approved" ? [["Must be taken by", fmtTime(a.execute_by)]] : []),
+          ...(a.external_ref ? [["Reference (from agent)", plain(a.external_ref)]] : []),
+          ...(a.cancel_reason ? [["Cancelled because", a.cancel_reason]] : []),
+        ].map(([name, value]) => (
+          <div key={name} style={{ display:"flex", gap:10, fontSize:11, marginBottom:3, ...mono }}>
+            <div style={{ color:C.textDim, width:170, flexShrink:0 }}>{name}</div>
+            <div style={{ color:C.text, wordBreak:"break-word", maxHeight:80, overflow:"auto" }}>{value}</div>
+          </div>
+        ))}
+        {(a.status === "pending" || a.status === "approved") && (
+          <div style={{ display:"flex", gap:8, marginTop:10 }}>
+            {a.status === "pending" && <button disabled={busy} onClick={()=>decide(a, "approve")} style={{ ...button, color:C.green, border:`1px solid ${C.green}55` }}>APPROVE</button>}
+            <button disabled={busy} onClick={()=>decide(a, "reject")} style={{ ...button, color:C.red }}>{a.status === "pending" ? "REJECT" : "WITHDRAW"}</button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div style={{ animation:"fadeUp 0.3s ease" }}>
+      <div style={{ marginBottom:20 }}>
+        <h1 style={{ fontFamily:"'Playfair Display',serif", fontSize:30, color:C.text, margin:0 }}>Approvals</h1>
+        <p style={{ color:C.textDim, fontSize:11, margin:"4px 0 0", ...mono }}>ACTIONS WAITING FOR A PERSON. APPROVING GIVES PERMISSION ONCE; AIVIL DOES NOT CARRY THEM OUT.</p>
+      </div>
+      {error && <div role="alert" style={{ fontSize:11, color:C.red, marginBottom:10, ...mono }}>{error}</div>}
+      {notice && <div role="status" style={{ fontSize:11, color:C.green, marginBottom:10, ...mono }}>{notice}</div>}
+      {!token ? (
+        <div style={{ maxWidth:420 }}>
+          <div style={{ fontSize:12, color:C.textMid, marginBottom:10 }}>Sign in with your email and password to approve or reject. An API key cannot.</div>
+          <input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Email" style={input}/>
+          <input type="password" value={password} onChange={e=>setPassword(e.target.value)} onKeyDown={e=>e.key==="Enter"&&signIn()} placeholder="Password" style={input}/>
+          <button disabled={busy} onClick={signIn} style={{ ...button, color:C.gold, border:`1px solid ${C.gold}44` }}>SIGN IN</button>
+        </div>
+      ) : (
+        <div style={{ maxWidth:760 }}>
+          <input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Password (needed to approve)" autoComplete="current-password" style={{ ...input, maxWidth:420 }}/>
+          <div style={{ display:"flex", gap:8, marginBottom:14 }}>
+            <button disabled={busy} onClick={()=>run(()=>load(token))} style={button}>REFRESH</button>
+            <button onClick={()=>signOut()} style={button}>SIGN OUT OF APPROVALS</button>
+          </div>
+          {pending.length === 0 && <div style={{ fontSize:12, color:C.textDim, marginBottom:14 }}>Nothing is waiting for you.</div>}
+          {pending.map(card)}
+          {approvals.length > pending.length && <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, margin:"20px 0 10px", ...mono }}>HISTORY</div>}
+          {approvals.filter(a => a.status !== "pending").map(card)}
         </div>
       )}
     </div>
@@ -1500,6 +1632,7 @@ export default function RealDashboard() {
             {active==="live"     && <LiveScreen agents={agents} apiKey={apiKey}/>}
             {active==="overview" && <OverviewScreen agents={agents} auditLogs={auditLogs} developer={developer} setActive={setActive}/>}
             {active==="agents"   && <AgentsScreen agents={agents} apiKey={apiKey} onRefresh={()=>loadData(apiKey, true)} setActive={setActive}/>}
+            {active==="approvals" && (isDemo ? <div style={{ color:C.textDim, fontSize:12 }}>Approvals need a real account. The demo has none.</div> : <ApprovalsScreen/>)}
             {active==="audit"    && <AuditScreen auditLogs={auditLogs}/>}
             {active==="security" && <SecurityScreen agents={agents} auditLogs={auditLogs} apiKey={apiKey} onRefresh={()=>loadData(apiKey, true)}/>}
             {active==="settings" && <SettingsScreen developer={developer} apiKey={apiKey} onLogout={handleLogout}/>}

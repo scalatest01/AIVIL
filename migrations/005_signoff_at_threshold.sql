@@ -7,6 +7,14 @@
 
 BEGIN;
 
+DO $$
+BEGIN
+  IF to_regclass('public.approval_requests') IS NOT NULL THEN
+    RAISE EXCEPTION 'migration 006 is applied: running this file again would undo part of it';
+  END IF;
+END;
+$$;
+
 -- BEGIN record_audit
 -- One call is one transaction: the agent row is locked, the daily limit is checked
 -- against the locked values, and the audit record and the agent update commit

@@ -295,6 +295,10 @@ const AGENT_KEY_ROUTES = new Set([
   "POST /agents/:id/audit",
   "GET /agents/:id",
   "GET /agents/name/:name",
+  // Its own approvals: read one, take one, report what happened. Never decide one.
+  "GET /agents/:id/approvals/:approvalId",
+  "POST /agents/:id/approvals/:approvalId/claim",
+  "POST /agents/:id/approvals/:approvalId/result",
 ]);
 const agentKeyForbidden = (res) => res.status(403).json({
   error: "An agent key can only submit audits for its own agent and read its details. Use an admin key for this.",
@@ -324,6 +328,7 @@ const requireApiKey = async (req, res, next) => {
   await supabase.from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", keyData.id);
   req.developer   = keyData.developers;
   req.developerId = keyData.developer_id;
+  req.keyId       = keyData.id;
   if (keyData.scope === "admin") return next();
   // No scope means migration 002 has not run. Refuse rather than guess.
   if (keyData.scope !== "agent" || !keyData.agent_id) {
@@ -745,7 +750,7 @@ const requireOwner = async (req, res, next) => {
   const auth = req.headers.authorization;
   const token = auth?.startsWith("Bearer ") ? auth.slice(7) : "";
   if (token.startsWith("aivil_")) {
-    return res.status(403).json({ error: "API keys cannot manage admin keys. Sign in with your email and password.", code: "LOGIN_REQUIRED" });
+    return res.status(403).json({ error: "API keys cannot manage admin keys or approvals. Sign in with your email and password.", code: "LOGIN_REQUIRED" });
   }
   const expired = () => res.status(401).json({ error: "Sign in again: your session is missing or has expired", code: "SESSION_EXPIRED" });
   if (!token || token.length > 4096) return expired();
@@ -783,6 +788,7 @@ const requirePassword = async (req, res, next) => {
   }
   if (error || data?.user?.id !== req.developerId) {
     res.locals.wrongPassword = true;
+    await res.locals.onWrongPassword?.();
     return res.status(403).json({ error: "Wrong password", code: "REAUTH_FAILED" });
   }
   // The check opened a session of its own; end it.
@@ -1009,7 +1015,8 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
       p_agent_id: agent.id,
       p_policy: agent.policy,
       p_amount: amount,
-      p_action: { type: action.type || "", domain: action.domain || "", description: action.description || "" },
+      // key_id is ours, not the caller's: it binds an escalation to the key that asked.
+      p_action: { type: action.type || "", domain: action.domain || "", description: action.description || "", key_id: req.keyId },
       p_now: timestamp,
       p_outcomes: outcomes,
     });
@@ -1024,6 +1031,10 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
     }
 
     const { verdict: status, reason, flags, audit_id, trust_score, signature, auto_suspended } = data;
+    // Present when a person can now approve this action.
+    const approval = status === "ESCALATE" && data.approval_id
+      ? { approval_id: data.approval_id, approval: { status: "pending", expires_at: data.approval_expires_at } } : {};
+    if (approval.approval_id) fireWebhook(req.developerId, "approval.requested", { agent_id: agent.id, agent_name: agent.name, approval_id: data.approval_id, amount });
 
     // ── Fire webhooks and alerts ──
     if (status === "BLOCKED") fireWebhook(req.developerId, "audit.blocked", { agent_id: agent.id, agent_name: agent.name, verdict: status, reason, flags, audit_id });
@@ -1042,12 +1053,203 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
         signature_status: signatureStatus,
         audit_id,
         auto_suspended,
+        ...approval,
         ...(auto_suspended && { suspension_notice: "Agent auto-suspended. Human review required." }),
       }
     });
   }
 
   res.status(503).json({ error: "The action could not be recorded. Do not proceed." });
+});
+
+// ─── APPROVALS ────────────────────────────────────────────────────────────────
+// An escalated action becomes a request. The account owner, signed in with their
+// password, approves or rejects it; the agent's key then claims it, once, for
+// exactly that action. AIVIL releases permission. It never performs the action
+// and cannot confirm that it happened.
+const APPROVAL_STATES = ["pending", "approved", "rejected", "expired", "cancelled", "claimed", "reported_executed", "reported_failed"];
+const shownApproval = (r) => ({
+  id: r.id, agent_id: r.agent_id, status: r.state,
+  action: { type: r.action_type, domain: r.action_domain, amount: r.action_amount, description: r.action_description },
+  policy_reason: r.policy_reason, created_at: r.created_at, expires_at: r.expires_at,
+  decided_at: r.decided_at, execute_by: r.execute_by, claimed_at: r.claimed_at,
+  reported_at: r.reported_at, external_ref: r.external_ref, cancel_reason: r.cancel_reason,
+});
+const noSuchApproval = (res) => res.status(404).json({ error: "Approval request not found" });
+// Any doubt means no: an error, or an answer we do not understand, releases nothing.
+const approvalsDown = (res, why) => {
+  console.error("Approvals unavailable:", why);
+  return res.status(503).json({ error: "Approvals cannot be reached right now. Do not proceed.", code: "APPROVALS_UNAVAILABLE" });
+};
+const approvalCall = async (fn, args) => {
+  const { data, error } = await supabase.rpc(fn, args);
+  if (error || !data) throw Object.assign(new Error(error?.message || "no result"), { approvals: true });
+  return data;
+};
+// Records what has run out before anything is shown.
+const withApprovals = (handler) => async (req, res) => {
+  try {
+    await approvalCall("expire_approvals", { p_developer_id: req.developerId });
+    await handler(req, res);
+  } catch (e) {
+    if (res.headersSent) throw e;
+    approvalsDown(res, e.message);
+  }
+};
+const approvalRows = async (query) => {
+  const { data, error } = await query;
+  if (error && error.code !== "PGRST116") throw new Error(error.message);
+  return data;
+};
+
+app.get("/approvals", requireOwner, withApprovals(async (req, res) => {
+  const { status, limit = "50" } = req.query;
+  if (status !== undefined && !APPROVAL_STATES.includes(status)) return badRequest(res, "Unknown status");
+  const max = Number(limit);
+  if (!Number.isInteger(max) || max < 1 || max > 100) return badRequest(res, "limit must be a whole number from 1 to 100");
+  let query = supabase.from("approval_requests").select("*").eq("developer_id", req.developerId);
+  if (status) query = query.eq("state", status);
+  const found = await approvalRows(query.order("created_at", { ascending: false }).limit(max));
+  const agents = await approvalRows(supabase.from("agents").select("id, name").eq("developer_id", req.developerId));
+  const names = new Map(agents.map((a) => [a.id, a.name]));
+  res.json({ success: true, approvals: found.map((r) => ({ ...shownApproval(r), agent_name: names.get(r.agent_id) })) });
+}));
+
+const ownApproval = (req) => approvalRows(supabase.from("approval_requests").select("*")
+  .eq("id", req.params.approvalId).eq("developer_id", req.developerId).single());
+
+app.get("/approvals/:approvalId", requireOwner, withApprovals(async (req, res) => {
+  if (!isUuid(req.params.approvalId)) return noSuchApproval(res);
+  const found = await ownApproval(req);
+  if (!found) return noSuchApproval(res);
+  const events = await approvalRows(supabase.from("approval_events").select("event, actor_type, detail, created_at")
+    .eq("request_id", found.id).order("id", { ascending: true }));
+  res.json({ success: true, approval: shownApproval(found), events });
+}));
+
+const DECISION_ERRORS = {
+  expired:        [410, "This request has expired"],
+  wrong_state:    [409, "This request has already been decided or used"],
+  agent_inactive: [409, "The agent is not active"],
+  policy_changed: [409, "The agent's policy changed after this request was made"],
+  key_revoked:    [409, "The key that made this request has been revoked"],
+  over_limit:     [409, "Approving this would take the agent over its daily spending limit"],
+};
+const decide = async (req, res, approve) => {
+  if (!isUuid(req.params.approvalId)) return noSuchApproval(res);
+  const data = await approvalCall("decide_approval", {
+    p_developer_id: req.developerId, p_request_id: req.params.approvalId, p_approve: approve,
+  });
+  if (data.result === "not_found") return noSuchApproval(res);
+  if (data.result === "ok" || data.result === "unchanged") {
+    return res.json({ success: true, status: data.state, message: data.state === "approved"
+      ? "Approved. The agent has one hour to claim it. Nothing has been carried out." : "Rejected." });
+  }
+  if (!Object.hasOwn(DECISION_ERRORS, data.result)) return approvalsDown(res, `unknown result ${data.result}`);
+  const [code, error] = DECISION_ERRORS[data.result];
+  res.status(code).json({ success: false, error, code: data.result.toUpperCase(), status: data.state });
+};
+
+// A wrong password on an approval goes into that request's history.
+const recordWrongPassword = (req, res, next) => {
+  res.locals.onWrongPassword = async () => {
+    if (!isUuid(req.params.approvalId)) return;
+    if (!(await ownApproval(req))) return;
+    await approvalCall("approval_event", {
+      p_request_id: req.params.approvalId, p_event: "approve_refused", p_actor_type: "owner",
+      p_actor_id: req.developerId, p_detail: { code: "wrong_password" },
+    }).catch((e) => e.approvals || Promise.reject(e));
+  };
+  next();
+};
+
+// Approving needs the password again, so a stolen session alone cannot do it.
+app.post("/approvals/:approvalId/approve", requireOwner, passwordFailureLimiter, recordWrongPassword, requirePassword, withApprovals(async (req, res) => {
+  if (!onlyFields(req, res, ["password"])) return;
+  await decide(req, res, true);
+}));
+
+// Rejecting only takes permission away, so the session is enough.
+app.post("/approvals/:approvalId/reject", requireOwner, withApprovals(async (req, res) => {
+  if (!onlyFields(req, res, [])) return;
+  await decide(req, res, false);
+}));
+
+app.get("/agents/:id/approvals/:approvalId", requireApiKey, async (req, res) => {
+  if (req.isDemo || !isUuid(req.params.approvalId)) return noSuchApproval(res);
+  await withApprovals(async () => {
+    const found = await ownApproval(req);
+    if (!found || found.agent_id !== req.params.id) return noSuchApproval(res);
+    res.json({ success: true, approval: shownApproval(found) });
+  })(req, res);
+});
+
+const CLAIM_ERRORS = {
+  not_approved:    [409, "The owner has not approved this request yet"],
+  rejected:        [409, "The owner rejected this request"],
+  cancelled:       [409, "This request was cancelled"],
+  expired:         [410, "This approval has expired"],
+  already_claimed: [409, "This approval has already been used"],
+  mismatch:        [409, "The action is not the one that was approved"],
+  wrong_key:       [409, "Only the API key that made the request can use it"],
+  key_revoked:     [409, "That API key has been revoked"],
+  agent_inactive:  [409, "The agent is not active"],
+  policy_changed:  [409, "The agent's policy changed after this request was made"],
+  over_limit:      [409, "Using this would take the agent over its daily spending limit"],
+};
+
+app.post("/agents/:id/approvals/:approvalId/claim", auditLimiter, requireApiKey, async (req, res) => {
+  if (!isUuid(req.params.approvalId)) return noSuchApproval(res);
+  if (!onlyFields(req, res, ["action"])) return;
+  const { action } = req.body;
+  if (!isObject(action) || Object.keys(action).some((k) => !["type", "amount", "domain", "description"].includes(k))) {
+    return badRequest(res, "action must hold type, amount, domain and description, as audited");
+  }
+  if (!optionalStr(action.type, 64) || !optionalStr(action.domain, 253) || !optionalStr(action.description, 2000)) {
+    return badRequest(res, "action.type, action.domain and action.description must be text");
+  }
+  if (!isAmount(action.amount)) return badRequest(res, "action.amount must be the approved amount");
+  await withApprovals(async () => {
+    const data = await approvalCall("claim_approval", {
+      p_developer_id: req.developerId, p_agent_id: req.params.id, p_key_id: req.keyId, p_request_id: req.params.approvalId,
+      // Filled in the same way as when the request was made.
+      p_type: action.type || "unknown", p_domain: action.domain || "", p_amount: action.amount, p_description: action.description || "",
+    });
+    if (data.result === "not_found") return noSuchApproval(res);
+    if (data.result === "ok") {
+      return res.json({ success: true, claimed: true, approval_id: req.params.approvalId, claimed_at: data.claimed_at,
+        message: "Approval taken, once, for this action. AIVIL has not performed it and cannot confirm that it happens." });
+    }
+    if (!Object.hasOwn(CLAIM_ERRORS, data.result)) return approvalsDown(res, `unknown result ${data.result}`);
+    const [code, error] = CLAIM_ERRORS[data.result];
+    res.status(code).json({ success: false, claimed: false, error, code: data.result.toUpperCase() });
+  })(req, res);
+});
+
+const REPORT_ERRORS = {
+  wrong_key:   "Only the API key that claimed it can report on it",
+  conflict:    "A different outcome was already reported",
+  not_claimed: "This approval has not been claimed",
+};
+
+app.post("/agents/:id/approvals/:approvalId/result", auditLimiter, requireApiKey, async (req, res) => {
+  if (!isUuid(req.params.approvalId)) return noSuchApproval(res);
+  if (!onlyFields(req, res, ["outcome", "reference"])) return;
+  const { outcome, reference } = req.body;
+  if (!["executed", "failed"].includes(outcome)) return badRequest(res, "outcome must be executed or failed");
+  if (!optionalStr(reference, 200)) return badRequest(res, "reference must be text of up to 200 characters");
+  await withApprovals(async () => {
+    const data = await approvalCall("report_execution", {
+      p_developer_id: req.developerId, p_agent_id: req.params.id, p_key_id: req.keyId, p_request_id: req.params.approvalId,
+      p_outcome: outcome, p_reference: reference ?? null,
+    });
+    if (data.result === "not_found") return noSuchApproval(res);
+    if (data.result === "ok" || data.result === "unchanged") {
+      return res.json({ success: true, status: data.state, message: "Recorded as reported by the agent. AIVIL has not verified it." });
+    }
+    if (!Object.hasOwn(REPORT_ERRORS, data.result)) return approvalsDown(res, `unknown result ${data.result}`);
+    res.status(409).json({ success: false, error: REPORT_ERRORS[data.result], code: data.result.toUpperCase() });
+  })(req, res);
 });
 
 app.get("/agents/:id/audit", requireApiKey, async (req, res) => {

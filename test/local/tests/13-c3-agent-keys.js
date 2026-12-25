@@ -78,7 +78,9 @@ module.exports = [
   ["every route that needs a key is covered by the admin list or the agent list", async () => {
     const source = fs.readFileSync(path.join(ROOT, "server-final.js"), "utf8");
     const routes = [...source.matchAll(/^app\.(get|post|patch|put|delete)\("([^"]+)",[^\n]*requireApiKey/gm)].map((m) => `${m[1].toUpperCase()} ${m[2]}`);
-    const agentRoutes = ["POST /agents/:id/audit", "GET /agents/:id", "GET /agents/name/:name"];
+    const agentRoutes = ["POST /agents/:id/audit", "GET /agents/:id", "GET /agents/name/:name",
+      // Confined to the agent and the key that asked: 24-approvals.js.
+      "GET /agents/:id/approvals/:approvalId", "POST /agents/:id/approvals/:approvalId/claim", "POST /agents/:id/approvals/:approvalId/result"];
     const tested = adminRoutes(":id", ":keyId").map(([m, r]) => `${m} ${r}`);
     assert.deepEqual(routes.filter((r) => !agentRoutes.includes(r)).sort(), tested.sort(), "a new route must be added to adminRoutes above");
     assert.doesNotMatch(source, /app\.(put|delete|all|route)\(/);

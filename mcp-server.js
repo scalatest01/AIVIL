@@ -49,6 +49,51 @@ const TOOLS = [
     },
   },
   {
+    name: "aivil_get_approval",
+    description: "Check whether the owner has approved an escalated action. Approval alone is not permission to act: claim it first. Wait at least 10 seconds between checks.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        api_key:     { type: "string", description: "The same key that audited the action" },
+        agent_id:    { type: "string", description: "Agent ID" },
+        approval_id: { type: "string", description: "approval_id from aivil_audit" },
+      },
+      required: ["api_key", "agent_id", "approval_id"],
+    },
+  },
+  {
+    name: "aivil_claim_approval",
+    description: "Take an approved action, once, immediately before doing it. Send exactly the type, amount, domain and description that were audited. Do the action only if proceed is true.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        api_key:       { type: "string", description: "The same key that audited the action" },
+        agent_id:      { type: "string", description: "Agent ID" },
+        approval_id:   { type: "string", description: "approval_id from aivil_audit" },
+        action_type:   { type: "string", description: "Exactly as audited" },
+        action_amount: { type: "number", description: "Exactly as audited" },
+        action_domain: { type: "string", description: "Exactly as audited" },
+        description:   { type: "string", description: "Exactly as audited" },
+      },
+      required: ["api_key", "agent_id", "approval_id", "action_type", "action_amount"],
+    },
+  },
+  {
+    name: "aivil_report_execution",
+    description: "After a claimed action, record what happened. AIVIL stores this as your report and does not verify it.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        api_key:     { type: "string", description: "The same key that claimed it" },
+        agent_id:    { type: "string", description: "Agent ID" },
+        approval_id: { type: "string", description: "The claimed approval" },
+        outcome:     { type: "string", enum: ["executed", "failed"], description: "What happened" },
+        reference:   { type: "string", description: "Your own transaction id, if any" },
+      },
+      required: ["api_key", "agent_id", "approval_id", "outcome"],
+    },
+  },
+  {
     name: "aivil_create_agent",
     description: "Needs an admin key. Register a new AI agent with AIVIL. Gives it a verified identity, cryptographic keypair, DID, and birth certificate. Call once when first deploying an agent.",
     inputSchema: {
@@ -77,7 +122,8 @@ const TOOLS = [
         name:           { type: "string",  description: "Agent name to find or create" },
         role:           { type: "string",  description: "Agent role" },
         owner:          { type: "string",  description: "Owner or company name" },
-        spending_limit: { type: "number",  description: "Max spend per transaction in USD" },
+        spending_limit: { type: "number",  description: "Total USD the agent may spend per day (UTC). 0 blocks all spending" },
+        requires_human_signoff_over: { type: "number", description: "An action of this amount or more needs human approval (default 50). Separate from spending_limit" },
       },
       required: ["api_key", "name", "role", "owner"],
     },
@@ -139,7 +185,8 @@ const TOOLS = [
       properties: {
         api_key: { type: "string", description: "An AIVIL admin key. Agent keys are refused. Never give an admin key to the agent being governed" },
         agent_id:       { type: "string",  description: "Agent ID" },
-        spending_limit: { type: "number",  description: "New spending limit in USD" },
+        spending_limit: { type: "number",  description: "Total USD the agent may spend per day (UTC). 0 blocks all spending" },
+        requires_human_signoff_over: { type: "number", description: "An action of this amount or more needs human approval (default 50). Separate from spending_limit" },
         blocked_topics: { type: "array",   items: { type: "string" }, description: "New blocked topics list" },
         allowed_topics: { type: "array",   items: { type: "string" }, description: "New allowed topics list" },
         enforcement_mode: { type: "string", enum: ["strict","balanced","permissive"], description: "Enforcement mode" },
@@ -154,6 +201,7 @@ const TOOLS = [
 // URL, where "/", "?", "#" or ".." would turn one action into another.
 // Every ID AIVIL has issued, and the demo IDs, is "AGT-" then letters, digits or "-".
 const AGENT_ID = /^AGT-[A-Za-z0-9_-]{1,60}$/;
+const APPROVAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Returns what is wrong with the arguments of a tool, or null.
 const argumentError = (tool, args, key) => {
@@ -163,6 +211,9 @@ const argumentError = (tool, args, key) => {
   }
   if (takes.agent_id && !(typeof args.agent_id === "string" && AGENT_ID.test(args.agent_id))) {
     return "agent_id must look like AGT-XXXXXXXX";
+  }
+  if (takes.approval_id && !(typeof args.approval_id === "string" && APPROVAL_ID.test(args.approval_id))) {
+    return "approval_id must be the id that aivil_audit returned";
   }
   // The name goes into a URL here. "." and ".." change the path even when encoded.
   if (tool.name === "aivil_get_or_create" &&
@@ -186,7 +237,7 @@ const executeTool = async (toolName, args) => {
     const key = typeof args.api_key === "string" ? args.api_key.trim() : args.api_key ?? undefined;
     const tool = TOOLS.find((t) => t.name === toolName);
     const invalid = tool && argumentError(tool, args, key);
-    if (invalid) return { error: invalid };
+    if (invalid) return toolName === "aivil_claim_approval" ? noVerdict(invalid) : { error: invalid };
     const agentId = tool?.inputSchema.properties.agent_id && encodeURIComponent(args.agent_id);
 
     switch (toolName) {
@@ -220,6 +271,7 @@ const executeTool = async (toolName, args) => {
           // The one field to act on. A demo verdict authorises nothing.
           proceed:        status === "APPROVED" && !v.demo,
           approval_required: status === "ESCALATE",
+          ...(status === "ESCALATE" && v.approval_id && { approval_id: v.approval_id, approval_expires_at: v.approval?.expires_at }),
           reason:         reason,
           flags:          flags,
           trust_score:    v.trust_score    || result.trust_score,
@@ -231,8 +283,38 @@ const executeTool = async (toolName, args) => {
             ? '✓ Action approved. Proceed.'
             : status === 'BLOCKED'
             ? ('✕ Action BLOCKED. Do NOT proceed. Reason: ' + reason)
-            : ('⚠ Do NOT proceed yet: a person must approve this action first. Reason: ' + reason),
+            : ('⚠ Do NOT proceed yet: a person must approve this action first.' + (v.approval_id ? ' Ask the account owner, then use aivil_claim_approval.' : '') + ' Reason: ' + reason),
         };
+      }
+
+      case "aivil_get_approval": {
+        const result = await aivilCall("GET", `/agents/${agentId}/approvals/${args.approval_id}`, undefined, key);
+        if (result.error) return noVerdict(result.error);
+        if (result.success !== true || result.approval?.id !== args.approval_id) return noVerdict("The AIVIL API did not return the request");
+        return { ...result.approval, proceed: false, message: result.approval.status === "approved"
+          ? "Approved. Call aivil_claim_approval just before acting." : "Do not proceed." };
+      }
+
+      case "aivil_claim_approval": {
+        const result = await aivilCall("POST", `/agents/${agentId}/approvals/${args.approval_id}/claim`, {
+          action: {
+            type: args.action_type, amount: args.action_amount,
+            domain: args.action_domain || "", description: args.description || "",
+          },
+        }, key);
+        if (result.error) return noVerdict(result.error);
+        if (result.success !== true || result.claimed !== true || result.approval_id !== args.approval_id) {
+          return noVerdict("The AIVIL API did not confirm the claim");
+        }
+        return { proceed: true, approval_id: result.approval_id, message: "Claimed. Do exactly the approved action, once, then report the outcome." };
+      }
+
+      case "aivil_report_execution": {
+        const result = await aivilCall("POST", `/agents/${agentId}/approvals/${args.approval_id}/result`,
+          { outcome: args.outcome, reference: args.reference }, key);
+        if (result.error) return { error: result.error };
+        if (result.success !== true) return { error: "The AIVIL API did not record the report" };
+        return { success: true, status: result.status, message: result.message };
       }
 
       case "aivil_create_agent": {
@@ -369,7 +451,7 @@ const executeTool = async (toolName, args) => {
     }
   } catch (err) {
     console.error(`Tool ${toolName} failed:`, err.name, err.cause?.code || "");
-    return toolName === "aivil_audit" ? noVerdict("The AIVIL request failed") : { error: "The AIVIL request failed" };
+    return ["aivil_audit", "aivil_claim_approval"].includes(toolName) ? noVerdict("The AIVIL request failed") : { error: "The AIVIL request failed" };
   }
 };
 

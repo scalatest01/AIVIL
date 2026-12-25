@@ -567,7 +567,7 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
             <div style={{ display:"grid", gap:8, marginBottom:24 }}>
               {[
                 [C.green, "APPROVED", "Action is within policy. Safe to proceed."],
-                [C.gold, "ESCALATE", "Amount is at or above the human signoff threshold. Get human approval before proceeding. AIVIL has no approve button: decide outside it."],
+                [C.gold, "ESCALATE", "Amount is at or above the human signoff threshold. Get human approval before proceeding. Approve it in the dashboard, then claim it with claimApproval."],
                 [C.red, "BLOCKED", "Policy violation. Do not proceed. Log the reason."],
               ].map(([color, status, desc])=>(
                 <div key={status} style={{ display:"flex", gap:12, padding:"12px 16px", background:C.card, border:`1px solid ${C.border}`, borderRadius:6 }}>

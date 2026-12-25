@@ -166,6 +166,7 @@ async function main(cfg) {
   const keyMigration = fs.readFileSync(path.join(ROOT, "migrations", "002_agent_keys.sql"), "utf8");
   const adminMigration = fs.readFileSync(path.join(ROOT, "migrations", "003_admin_key_rotation.sql"), "utf8");
   const signoffMigration = fs.readFileSync(path.join(ROOT, "migrations", "005_signoff_at_threshold.sql"), "utf8");
+  const approvalsMigration = fs.readFileSync(path.join(ROOT, "migrations", "006_approvals.sql"), "utf8");
   const webhookMigration = fs.readFileSync(path.join(ROOT, "migrations", "004_webhook_secret.sql"), "utf8");
 
   // The server is started and its address checked before anything is written.
@@ -223,6 +224,8 @@ async function main(cfg) {
     await check("webhook migration applies a second time", () => psql(webhookMigration).then(() => ""));
     await check("sign-off migration applies", () => psql(signoffMigration).then(() => ""));
     await check("sign-off migration applies a second time", () => psql(signoffMigration).then(() => ""));
+    await check("approvals migration applies", () => psql(approvalsMigration).then(() => ""));
+    await check("approvals migration applies a second time", () => psql(approvalsMigration).then(() => ""));
   }
 
   await check("function security settings and EXECUTE permissions", async () => {

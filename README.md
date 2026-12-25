@@ -86,11 +86,39 @@ For an action that costs money, the first rule that applies decides:
 3. Its amount is at or above the sign-off threshold → `ESCALATE`.
 4. Otherwise → `APPROVED`, and the amount is added to today's total.
 
-**How approval works.** `ESCALATE` means: do not act, ask a person. AIVIL records the request in the audit log, but it has **no approve button and no approval API**, and asking again gets `ESCALATE` again. A person decides outside AIVIL and, if they agree, carries out the action or has your own code do it. An amount approved that way is **not** added to the agent's daily total. Raising the threshold to let one action through changes the policy for every later action.
+**How approval works.** `ESCALATE` means: do not act, ask a person. The verdict carries an `approval_id`, and the request appears under **Approvals** in the dashboard.
 
-**What AIVIL cannot do.** It answers what your agent asks; it cannot stop a payment the agent makes without asking, and it takes the amount and type the agent declares. The threshold applies to each action on its own, so two $30 actions under a $50 threshold need no approval: the daily limit is what bounds the total.
+1. **The owner decides**, signed in with email and password. Approving asks for the password again. No API key can approve, so an agent cannot approve itself. Pending requests expire after 24 hours.
+2. **The agent claims it**, once, within one hour of approval, with the same API key that asked and exactly the same type, amount, domain and description. Proceed only if the claim succeeds. Approval alone is not permission to act.
+3. **The agent reports** `executed` or `failed`. AIVIL stores this as the agent's word. It never performs the action and cannot confirm that it happened.
 
-Over MCP, act only when `proceed` is `true`. It is `false` for `ESCALATE`, `BLOCKED`, demo answers and errors.
+```js
+const verdict = await aivil.audit(agentId, action)
+if (verdict.status === "ESCALATE" && verdict.approval_id) {
+  // later, after getApproval() shows "approved":
+  await aivil.claimApproval(agentId, verdict.approval_id, action) // throws unless it succeeded
+  await doTheThing()
+  await aivil.reportExecution(agentId, verdict.approval_id, "executed", myTransactionId)
+}
+```
+
+Over MCP the same steps are `aivil_audit`, `aivil_get_approval`, `aivil_claim_approval` and `aivil_report_execution`. Act only when `proceed` is `true`.
+
+**Money.** A pending request reserves nothing. An approved one reserves its amount against the daily limit until it is claimed or expires. A claim counts as spent on the day it is made, and stays counted even if the agent reports failure, so that reporting a failure cannot free budget.
+
+**Cancellation.** Changing the agent's policy, suspending or retiring it, or revoking or rotating the key cancels its open requests. Reactivating does not bring them back.
+
+**History.** Each request keeps an append-only record: asked, approved, rejected, expired, cancelled, claimed, reported, and refused attempts. An expiry is written when the request is next looked at. A call rejected before it reaches a request (an invalid or revoked key, no session) is not in it.
+
+**Limits of this.**
+- An agent that can pay without asking AIVIL is not stopped by it. Put the claim in the code that moves the money, not in the model's instructions.
+- Give agents **agent keys only**. An admin key cannot approve, but it can raise the threshold or the limit, or create a new agent.
+- Anyone with the owner's password or mailbox can approve.
+- The threshold applies to each action on its own: two $30 actions under a $50 threshold need no approval. The daily limit bounds the total.
+- AIVIL takes the amount, type, domain and description the agent declares.
+- If the answer to a claim is lost, the approval is used up and the amount stays counted. Do not act; audit again.
+- At most 20 requests wait per agent; beyond that `ESCALATE` carries no `approval_id`. Asking again for an identical action returns the same request.
+- No email is sent. Register the `approval.requested` webhook to be told.
 
 **Upgrading.** Agents created through the MCP server before this change have the threshold equal to the spending limit, so they escalate almost nothing. Find them and set a threshold:
 
@@ -141,6 +169,7 @@ await aivil.audit(agent.id, action)
 | `GET /agents/:id` for its own agent | changing a policy or limit, registering webhooks |
 | `GET /agents/name/:name` with its own name | audit history, account details, statistics |
 | | creating, listing, rotating or revoking keys |
+| reading, claiming and reporting its own approvals | approving or rejecting anything |
 
 Manage keys with `createAgentKey`, `listAgentKeys`, `rotateAgentKey` and `revokeAgentKey`, with the **KEYS** button in the dashboard, or with `POST /agents/:id/keys`, `.../keys/:keyId/rotate` and `.../keys/:keyId/revoke`. `getOrCreate` works with an agent key only when the agent already exists under that name.
 
@@ -162,7 +191,7 @@ Admin keys are managed with your **email and password**, never with an API key, 
 
 A new key is shown once and only its hash is stored. A revoked key stops working at once. If an admin key leaked, revoke it and then check what it could have changed: agent keys, policies and the webhook address stay as they are.
 
-**Running your own server:** run `migrations/001_record_audit.sql`, `002_agent_keys.sql`, `003_admin_key_rotation.sql`, `004_webhook_secret.sql` and `005_signoff_at_threshold.sql`, in that order, in the Supabase SQL Editor before deploying. A new, empty database needs only `schema.sql`.
+**Running your own server:** run `migrations/001_record_audit.sql`, `002_agent_keys.sql`, `003_admin_key_rotation.sql`, `004_webhook_secret.sql`, `005_signoff_at_threshold.sql` and `006_approvals.sql`, in that order, in the Supabase SQL Editor before deploying. A new, empty database needs only `schema.sql`.
 
 ## Webhooks
 

@@ -51,9 +51,11 @@ const rollsBack = (event, table) => withAgent(async (s, spend) => {
   await consistent(s);
 });
 
-// Holds each transaction open so that concurrent requests are sure to overlap.
+// Holds each transaction open so that concurrent requests overlap. On a real
+// server each call starts its own psql, so late in the suite they arrive well
+// apart; a shorter pause let the control below pass through them one by one.
 const slowInserts = (s) => s.supabase.db.exec(`
-  create function slow() returns trigger language plpgsql as 'begin perform pg_sleep(${process.env.AIVIL_TEST_PG ? 0.3 : 0.02}); return new; end';
+  create function slow() returns trigger language plpgsql as 'begin perform pg_sleep(${process.env.AIVIL_TEST_PG ? 1 : 0.02}); return new; end';
   create trigger slow before insert on audit_log for each row execute function slow();`);
 
 // Manual rogue detection, so repeated blocks do not suspend the agent mid-test.
@@ -80,9 +82,12 @@ const flood = (amount, expected) => withAgent(async (s, spend) => {
 // Only a real server runs transactions side by side; PGlite has one connection.
 const control = process.env.AIVIL_TEST_PG ? [
   ["control: without FOR UPDATE the same flood overspends", withAgent(async (s, spend) => {
-    const sql = fs.readFileSync(path.join(ROOT, "migrations", "005_signoff_at_threshold.sql"), "utf8");
-    assert.ok(sql.includes("FOR UPDATE;"));
-    await s.supabase.db.exec(sql.replace("FOR UPDATE;", ";"));
+    const sql = fs.readFileSync(path.join(ROOT, "migrations", "006_approvals.sql"), "utf8");
+    // record_audit's own lock: the file has others, in the approval functions.
+    const fn = sql.replace(/\r\n/g, "\n");
+    const block = fn.slice(fn.indexOf("-- BEGIN record_audit"), fn.indexOf("-- END record_audit"));
+    assert.equal(block.split("FOR UPDATE;").length, 2);
+    await s.supabase.db.exec(block.replace("FOR UPDATE;", ";"));
     await slowInserts(s);
     const results = await Promise.all(Array.from({ length: 50 }, () => spend(45)));
     const approved = results.filter((r) => r.body.verdict.status === "APPROVED").length;
@@ -142,7 +147,7 @@ module.exports = [
   ["public roles cannot call the function", async () => {
     const s = await boot();
     try {
-      const sql = fs.readFileSync(path.join(ROOT, "migrations", "005_signoff_at_threshold.sql"), "utf8");
+      const sql = fs.readFileSync(path.join(ROOT, "migrations", "006_approvals.sql"), "utf8");
       await s.supabase.db.exec(`do $$ declare r text; begin
         foreach r in array array['anon','authenticated','service_role'] loop
           if not exists (select 1 from pg_roles where rolname = r) then execute format('create role %I', r); end if;
@@ -167,7 +172,7 @@ module.exports = [
       return text.slice(text.indexOf("-- BEGIN record_audit"), text.indexOf("-- END record_audit"));
     };
     assert.ok(cut("schema.sql").includes("FOR UPDATE"));
-    assert.equal(cut("schema.sql"), cut("migrations/005_signoff_at_threshold.sql"));
+    assert.equal(cut("schema.sql"), cut("migrations/006_approvals.sql"));
   }],
   ["an upgraded database without the migration refuses audits", withAgent(async (s, spend) => {
     await s.supabase.db.exec("drop function record_audit");

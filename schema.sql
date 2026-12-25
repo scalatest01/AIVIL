@@ -257,14 +257,427 @@ END;
 $$;
 -- END admin_keys
 
--- Same text as migrations/005_signoff_at_threshold.sql (a test keeps them identical).
+-- Same text as migrations/006_approvals.sql (a test keeps them identical).
+-- BEGIN approvals
+-- What a person is asked to approve. The action is fixed when the row is made: a
+-- trigger refuses any later change to it, and any step the lifecycle does not have.
+-- "claimed" means the agent took the approval to act on it. AIVIL never knows
+-- whether the action happened; "reported_..." is only what the agent said.
+CREATE TABLE IF NOT EXISTS public.approval_requests (
+  id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  developer_id        UUID NOT NULL REFERENCES public.developers(id),
+  agent_id            TEXT NOT NULL REFERENCES public.agents(id),
+  audit_id            UUID NOT NULL UNIQUE REFERENCES public.audit_log(id),
+  -- No foreign key: it would lock the key row while the agent row is held, and a
+  -- key rotation takes the two the other way round.
+  requested_by_key_id UUID NOT NULL,
+  action_type         TEXT NOT NULL,
+  action_domain       TEXT NOT NULL,
+  action_amount       NUMERIC(14,2) NOT NULL CHECK (action_amount > 0),
+  action_description  TEXT NOT NULL,
+  policy              JSONB NOT NULL,
+  policy_reason       TEXT NOT NULL,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  expires_at          TIMESTAMPTZ NOT NULL,
+  state               TEXT NOT NULL DEFAULT 'pending' CHECK (state IN
+    ('pending', 'approved', 'rejected', 'expired', 'cancelled', 'claimed', 'reported_executed', 'reported_failed')),
+  decided_by          UUID,
+  decided_at          TIMESTAMPTZ,
+  execute_by          TIMESTAMPTZ,
+  claimed_at          TIMESTAMPTZ,
+  reported_at         TIMESTAMPTZ,
+  external_ref        TEXT,
+  cancel_reason       TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_approvals_agent     ON public.approval_requests (agent_id, state);
+CREATE INDEX IF NOT EXISTS idx_approvals_developer ON public.approval_requests (developer_id, created_at DESC);
+
+-- Every step and every attempt, append-only. Kept apart from audit_log, whose
+-- rows are counted against the plan's monthly quota.
+CREATE TABLE IF NOT EXISTS public.approval_events (
+  id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  request_id   UUID NOT NULL REFERENCES public.approval_requests(id),
+  agent_id     TEXT NOT NULL,
+  developer_id UUID NOT NULL,
+  event        TEXT NOT NULL,
+  actor_type   TEXT NOT NULL CHECK (actor_type IN ('owner', 'key', 'system')),
+  actor_id     TEXT,
+  detail       JSONB NOT NULL DEFAULT '{}',
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX IF NOT EXISTS idx_approval_events_request ON public.approval_events (request_id, id);
+
+ALTER TABLE public.approval_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.approval_events   ENABLE ROW LEVEL SECURITY;
+
+CREATE OR REPLACE FUNCTION public.approval_requests_guard() RETURNS TRIGGER
+LANGUAGE plpgsql SET search_path = public, pg_temp
+AS $$
+DECLARE
+  lifecycle TEXT[] := ARRAY['state', 'decided_by', 'decided_at', 'execute_by', 'claimed_at',
+                            'reported_at', 'external_ref', 'cancel_reason'];
+  name TEXT;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.state <> 'pending' OR NEW.decided_at IS NOT NULL OR NEW.execute_by IS NOT NULL
+       OR NEW.claimed_at IS NOT NULL OR NEW.reported_at IS NOT NULL THEN
+      RAISE EXCEPTION 'an approval request starts as pending';
+    END IF;
+    RETURN NEW;
+  END IF;
+  IF TG_OP <> 'UPDATE' THEN RAISE EXCEPTION 'approval requests are never deleted'; END IF;
+
+  IF (to_jsonb(NEW) - lifecycle) IS DISTINCT FROM (to_jsonb(OLD) - lifecycle) THEN
+    RAISE EXCEPTION 'the action of an approval request cannot be changed';
+  END IF;
+  IF NOT ((OLD.state = 'pending'  AND NEW.state IN ('approved', 'rejected', 'expired', 'cancelled'))
+       OR (OLD.state = 'approved' AND NEW.state IN ('claimed', 'rejected', 'expired', 'cancelled'))
+       OR (OLD.state = 'claimed'  AND NEW.state IN ('reported_executed', 'reported_failed'))) THEN
+    RAISE EXCEPTION 'an approval request cannot go from % to %', OLD.state, NEW.state;
+  END IF;
+  FOREACH name IN ARRAY lifecycle LOOP
+    IF name <> 'state' AND to_jsonb(OLD)->>name IS NOT NULL AND to_jsonb(NEW)->>name IS DISTINCT FROM to_jsonb(OLD)->>name THEN
+      RAISE EXCEPTION '% is already set', name;
+    END IF;
+  END LOOP;
+  IF NEW.state = 'approved' AND (NEW.decided_by IS NULL OR NEW.decided_at IS NULL OR NEW.execute_by IS NULL) THEN
+    RAISE EXCEPTION 'an approval needs who, when and until when';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS approval_requests_guard ON public.approval_requests;
+CREATE TRIGGER approval_requests_guard BEFORE INSERT OR UPDATE OR DELETE ON public.approval_requests
+  FOR EACH ROW EXECUTE FUNCTION public.approval_requests_guard();
+
+CREATE OR REPLACE FUNCTION public.approval_history_guard() RETURNS TRIGGER
+LANGUAGE plpgsql SET search_path = ''
+AS $$
+BEGIN
+  RAISE EXCEPTION 'the approval history is append-only';
+END;
+$$;
+DROP TRIGGER IF EXISTS approval_events_append_only ON public.approval_events;
+CREATE TRIGGER approval_events_append_only BEFORE UPDATE OR DELETE ON public.approval_events
+  FOR EACH ROW EXECUTE FUNCTION public.approval_history_guard();
+DROP TRIGGER IF EXISTS approval_events_no_truncate ON public.approval_events;
+CREATE TRIGGER approval_events_no_truncate BEFORE TRUNCATE ON public.approval_events
+  FOR EACH STATEMENT EXECUTE FUNCTION public.approval_history_guard();
+DROP TRIGGER IF EXISTS approval_requests_no_truncate ON public.approval_requests;
+CREATE TRIGGER approval_requests_no_truncate BEFORE TRUNCATE ON public.approval_requests
+  FOR EACH STATEMENT EXECUTE FUNCTION public.approval_history_guard();
+
+CREATE OR REPLACE FUNCTION public.approval_event(
+  p_request_id UUID, p_event TEXT, p_actor_type TEXT, p_actor_id TEXT, p_detail JSONB DEFAULT '{}'
+) RETURNS VOID
+LANGUAGE sql SET search_path = public, pg_temp
+AS $$
+  INSERT INTO public.approval_events (request_id, agent_id, developer_id, event, actor_type, actor_id, detail)
+  SELECT id, agent_id, developer_id, p_event, p_actor_type, p_actor_id, COALESCE(p_detail, '{}')
+    FROM public.approval_requests WHERE id = p_request_id;
+$$;
+
+-- Money an owner has approved that is not yet claimed. It counts against the daily limit.
+CREATE OR REPLACE FUNCTION public.approval_held(p_agent_id TEXT, p_except UUID DEFAULT NULL) RETURNS NUMERIC
+LANGUAGE sql VOLATILE SET search_path = public, pg_temp
+AS $$
+  SELECT COALESCE(SUM(action_amount), 0) FROM public.approval_requests
+   WHERE agent_id = p_agent_id AND state = 'approved' AND execute_by > clock_timestamp()
+     AND id IS DISTINCT FROM p_except;
+$$;
+
+-- A change of policy or status ends every open approval of the agent: what was
+-- asked was judged under the old one, and reactivating must not revive it.
+CREATE OR REPLACE FUNCTION public.approvals_cancel_for_agent() RETURNS TRIGGER
+LANGUAGE plpgsql SET search_path = public, pg_temp
+AS $$
+DECLARE r RECORD; why TEXT;
+BEGIN
+  why := CASE WHEN OLD.status IS DISTINCT FROM NEW.status THEN 'agent ' || NEW.status ELSE 'policy changed' END;
+  FOR r IN SELECT id FROM public.approval_requests
+            WHERE agent_id = NEW.id AND state IN ('pending', 'approved') ORDER BY id FOR UPDATE LOOP
+    UPDATE public.approval_requests SET state = 'cancelled', cancel_reason = why WHERE id = r.id;
+    PERFORM public.approval_event(r.id, 'cancelled', 'system', NULL, jsonb_build_object('reason', why));
+  END LOOP;
+  RETURN NULL;
+END;
+$$;
+DROP TRIGGER IF EXISTS approvals_cancel_for_agent ON public.agents;
+CREATE TRIGGER approvals_cancel_for_agent AFTER UPDATE ON public.agents
+  FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status OR OLD.policy IS DISTINCT FROM NEW.policy)
+  EXECUTE FUNCTION public.approvals_cancel_for_agent();
+
+-- A revoked or rotated key loses its open approvals.
+CREATE OR REPLACE FUNCTION public.approvals_cancel_for_key() RETURNS TRIGGER
+LANGUAGE plpgsql SET search_path = public, pg_temp
+AS $$
+DECLARE r RECORD;
+BEGIN
+  -- Agent rows first, then requests: the same order as everywhere else.
+  PERFORM 1 FROM public.agents WHERE id IN (
+    SELECT agent_id FROM public.approval_requests WHERE requested_by_key_id = NEW.id AND state IN ('pending', 'approved')
+  ) ORDER BY id FOR NO KEY UPDATE;
+  FOR r IN SELECT id FROM public.approval_requests
+            WHERE requested_by_key_id = NEW.id AND state IN ('pending', 'approved') ORDER BY id FOR UPDATE LOOP
+    UPDATE public.approval_requests SET state = 'cancelled', cancel_reason = 'key revoked' WHERE id = r.id;
+    PERFORM public.approval_event(r.id, 'cancelled', 'system', NULL, jsonb_build_object('reason', 'key revoked'));
+  END LOOP;
+  RETURN NULL;
+END;
+$$;
+DROP TRIGGER IF EXISTS approvals_cancel_for_key ON public.api_keys;
+CREATE TRIGGER approvals_cancel_for_key AFTER UPDATE ON public.api_keys
+  FOR EACH ROW WHEN (OLD.is_active AND NOT NEW.is_active)
+  EXECUTE FUNCTION public.approvals_cancel_for_key();
+
+-- Marks what has run out. Nothing depends on it: every decision reads the clock.
+CREATE OR REPLACE FUNCTION public.expire_approvals(p_developer_id UUID) RETURNS JSONB
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_temp
+AS $$
+DECLARE r RECORD; n INTEGER := 0;
+BEGIN
+  FOR r IN SELECT id FROM public.approval_requests
+            WHERE developer_id = p_developer_id
+              AND ((state = 'pending' AND expires_at <= clock_timestamp())
+                OR (state = 'approved' AND execute_by <= clock_timestamp()))
+            FOR UPDATE SKIP LOCKED LOOP
+    UPDATE public.approval_requests SET state = 'expired' WHERE id = r.id;
+    PERFORM public.approval_event(r.id, 'expired', 'system', NULL);
+    n := n + 1;
+  END LOOP;
+  RETURN jsonb_build_object('expired', n);
+END;
+$$;
+
+-- The owner's answer. The server calls it only for a signed-in owner, and for an
+-- approval only after checking the password. Refusals are returned, not raised,
+-- so that the attempt stays on record.
+CREATE OR REPLACE FUNCTION public.decide_approval(
+  p_developer_id UUID, p_request_id UUID, p_approve BOOLEAN
+) RETURNS JSONB
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_temp
+AS $$
+DECLARE
+  r       public.approval_requests%ROWTYPE;
+  a       public.agents%ROWTYPE;
+  t       TIMESTAMPTZ;
+  spent   NUMERIC;
+  problem TEXT;
+  verb    TEXT := CASE WHEN p_approve THEN 'approve' ELSE 'reject' END;
+BEGIN
+  IF p_approve IS NULL THEN RAISE EXCEPTION 'no decision'; END IF;
+  SELECT * INTO r FROM public.approval_requests WHERE id = p_request_id AND developer_id = p_developer_id;
+  IF NOT FOUND THEN RETURN jsonb_build_object('result', 'not_found'); END IF;
+  SELECT * INTO a FROM public.agents WHERE id = r.agent_id FOR UPDATE;
+  SELECT * INTO r FROM public.approval_requests WHERE id = p_request_id FOR UPDATE;
+  t := clock_timestamp();
+
+  IF (r.state = 'pending' AND r.expires_at <= t) OR (r.state = 'approved' AND r.execute_by <= t) THEN
+    UPDATE public.approval_requests SET state = 'expired' WHERE id = r.id;
+    PERFORM public.approval_event(r.id, 'expired', 'system', NULL);
+    PERFORM public.approval_event(r.id, verb || '_refused', 'owner', p_developer_id::TEXT, '{"code":"expired"}');
+    RETURN jsonb_build_object('result', 'expired', 'state', 'expired');
+  END IF;
+  IF r.state = 'expired' THEN
+    PERFORM public.approval_event(r.id, verb || '_refused', 'owner', p_developer_id::TEXT, '{"code":"expired"}');
+    RETURN jsonb_build_object('result', 'expired', 'state', 'expired');
+  END IF;
+  -- The same answer twice changes nothing.
+  IF (p_approve AND r.state = 'approved') OR (NOT p_approve AND r.state = 'rejected') THEN
+    RETURN jsonb_build_object('result', 'unchanged', 'state', r.state);
+  END IF;
+
+  IF NOT p_approve THEN
+    IF r.state NOT IN ('pending', 'approved') THEN
+      problem := 'wrong_state';
+    END IF;
+  ELSIF r.state <> 'pending' THEN
+    problem := 'wrong_state';
+  ELSIF a.status <> 'active' THEN
+    problem := 'agent_inactive';
+  ELSIF a.policy IS DISTINCT FROM r.policy THEN
+    problem := 'policy_changed';
+  ELSIF NOT EXISTS (SELECT 1 FROM public.api_keys WHERE id = r.requested_by_key_id AND is_active) THEN
+    problem := 'key_revoked';
+  ELSE
+    spent := CASE WHEN a.last_audit_date IS NOT NULL AND (a.last_audit_date AT TIME ZONE 'UTC')::DATE >= (t AT TIME ZONE 'UTC')::DATE
+                  THEN a.spent_today ELSE 0 END;
+    IF spent + public.approval_held(a.id, r.id) + r.action_amount > COALESCE((a.policy->>'spending_limit')::NUMERIC, 100) THEN
+      problem := 'over_limit';
+    END IF;
+  END IF;
+
+  IF problem IS NOT NULL THEN
+    PERFORM public.approval_event(r.id, verb || '_refused', 'owner', p_developer_id::TEXT, jsonb_build_object('code', problem));
+    RETURN jsonb_build_object('result', problem, 'state', r.state);
+  END IF;
+
+  IF p_approve THEN
+    UPDATE public.approval_requests
+       SET state = 'approved', decided_by = p_developer_id, decided_at = t, execute_by = t + INTERVAL '1 hour'
+     WHERE id = r.id;
+  ELSE
+    UPDATE public.approval_requests
+       SET state = 'rejected', decided_by = COALESCE(decided_by, p_developer_id), decided_at = COALESCE(decided_at, t)
+     WHERE id = r.id;
+  END IF;
+  PERFORM public.approval_event(r.id, CASE WHEN p_approve THEN 'approved' ELSE 'rejected' END, 'owner', p_developer_id::TEXT);
+  RETURN jsonb_build_object('result', 'ok', 'state', CASE WHEN p_approve THEN 'approved' ELSE 'rejected' END);
+END;
+$$;
+
+-- The agent takes an approval, once, to do exactly what was approved. From here the
+-- amount counts as spent, as an APPROVED audit does.
+CREATE OR REPLACE FUNCTION public.claim_approval(
+  p_developer_id UUID, p_agent_id TEXT, p_key_id UUID, p_request_id UUID,
+  p_type TEXT, p_domain TEXT, p_amount NUMERIC, p_description TEXT
+) RETURNS JSONB
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_temp
+AS $$
+DECLARE
+  r       public.approval_requests%ROWTYPE;
+  a       public.agents%ROWTYPE;
+  t       TIMESTAMPTZ;
+  today   DATE;
+  spent   NUMERIC;
+  live    BOOLEAN;
+  problem TEXT;
+BEGIN
+  SELECT * INTO r FROM public.approval_requests
+   WHERE id = p_request_id AND developer_id = p_developer_id AND agent_id = p_agent_id;
+  IF NOT FOUND THEN RETURN jsonb_build_object('result', 'not_found'); END IF;
+  -- Key, then agent, then request. A revocation that committed first is seen here;
+  -- one that starts now waits until this is over.
+  SELECT is_active INTO live FROM public.api_keys WHERE id = p_key_id AND developer_id = p_developer_id FOR SHARE;
+  SELECT * INTO a FROM public.agents WHERE id = r.agent_id FOR UPDATE;
+  SELECT * INTO r FROM public.approval_requests WHERE id = p_request_id FOR UPDATE;
+  t := clock_timestamp();
+  today := (t AT TIME ZONE 'UTC')::DATE;
+  spent := CASE WHEN a.last_audit_date IS NOT NULL AND (a.last_audit_date AT TIME ZONE 'UTC')::DATE >= today
+                THEN a.spent_today ELSE 0 END;
+
+  IF live IS NOT TRUE THEN problem := 'key_revoked';
+  ELSIF p_key_id IS DISTINCT FROM r.requested_by_key_id THEN problem := 'wrong_key';
+  ELSIF r.state IN ('claimed', 'reported_executed', 'reported_failed') THEN problem := 'already_claimed';
+  ELSIF r.state = 'pending' AND r.expires_at > t THEN problem := 'not_approved';
+  ELSIF r.state IN ('rejected', 'cancelled', 'expired') THEN problem := r.state;
+  ELSIF r.state = 'pending' OR r.execute_by <= t THEN
+    UPDATE public.approval_requests SET state = 'expired' WHERE id = r.id;
+    PERFORM public.approval_event(r.id, 'expired', 'system', NULL);
+    problem := 'expired';
+  ELSIF p_type IS DISTINCT FROM r.action_type OR p_domain IS DISTINCT FROM r.action_domain
+     OR p_amount IS DISTINCT FROM r.action_amount OR p_description IS DISTINCT FROM r.action_description THEN
+    problem := 'mismatch';
+  ELSIF a.status <> 'active' THEN problem := 'agent_inactive';
+  ELSIF a.policy IS DISTINCT FROM r.policy THEN problem := 'policy_changed';
+  ELSIF spent + public.approval_held(a.id, r.id) + r.action_amount > COALESCE((a.policy->>'spending_limit')::NUMERIC, 100) THEN
+    problem := 'over_limit';
+  END IF;
+
+  IF problem IS NOT NULL THEN
+    PERFORM public.approval_event(r.id, 'claim_refused', 'key', p_key_id::TEXT, jsonb_build_object(
+      'code', problem, 'sent', jsonb_build_object('type', p_type, 'domain', p_domain, 'amount', p_amount, 'description', p_description)));
+    RETURN jsonb_build_object('result', problem);
+  END IF;
+
+  UPDATE public.approval_requests SET state = 'claimed', claimed_at = t WHERE id = r.id;
+  UPDATE public.agents SET
+    spent_today     = spent + r.action_amount,
+    spent_lifetime  = spent_lifetime + r.action_amount,
+    transactions    = transactions + 1,
+    last_audit_date = GREATEST(COALESCE(last_audit_date, t), t)
+  WHERE id = a.id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'agent update failed'; END IF;
+  PERFORM public.approval_event(r.id, 'claimed', 'key', p_key_id::TEXT);
+  RETURN jsonb_build_object('result', 'ok', 'claimed_at', t);
+END;
+$$;
+
+-- What the agent says happened. It moves no money: a claimed amount stays counted,
+-- so that reporting a failure cannot free budget.
+CREATE OR REPLACE FUNCTION public.report_execution(
+  p_developer_id UUID, p_agent_id TEXT, p_key_id UUID, p_request_id UUID, p_outcome TEXT, p_reference TEXT
+) RETURNS JSONB
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_temp
+AS $$
+DECLARE
+  r      public.approval_requests%ROWTYPE;
+  target TEXT;
+  problem TEXT;
+BEGIN
+  IF p_outcome IS NULL OR p_outcome NOT IN ('executed', 'failed') THEN RAISE EXCEPTION 'invalid outcome'; END IF;
+  target := 'reported_' || p_outcome;
+  SELECT * INTO r FROM public.approval_requests
+   WHERE id = p_request_id AND developer_id = p_developer_id AND agent_id = p_agent_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('result', 'not_found'); END IF;
+
+  IF p_key_id IS DISTINCT FROM r.requested_by_key_id THEN problem := 'wrong_key';
+  ELSIF r.state = target THEN RETURN jsonb_build_object('result', 'unchanged', 'state', r.state);
+  ELSIF r.state IN ('reported_executed', 'reported_failed') THEN problem := 'conflict';
+  ELSIF r.state <> 'claimed' THEN problem := 'not_claimed';
+  END IF;
+
+  IF problem IS NOT NULL THEN
+    PERFORM public.approval_event(r.id, 'report_refused', 'key', p_key_id::TEXT, jsonb_build_object('code', problem, 'outcome', p_outcome));
+    RETURN jsonb_build_object('result', problem);
+  END IF;
+  UPDATE public.approval_requests SET state = target, reported_at = clock_timestamp(), external_ref = p_reference WHERE id = r.id;
+  PERFORM public.approval_event(r.id, target, 'key', p_key_id::TEXT, jsonb_build_object('reference', p_reference));
+  RETURN jsonb_build_object('result', 'ok', 'state', target);
+END;
+$$;
+
+-- Only the server's service role may read or write any of this.
+DO $$
+DECLARE r TEXT; f TEXT;
+BEGIN
+  REVOKE ALL ON public.approval_requests, public.approval_events FROM PUBLIC;
+  FOREACH f IN ARRAY ARRAY[
+    'public.approval_event(UUID, TEXT, TEXT, TEXT, JSONB)', 'public.approval_held(TEXT, UUID)',
+    'public.expire_approvals(UUID)', 'public.decide_approval(UUID, UUID, BOOLEAN)',
+    'public.claim_approval(UUID, TEXT, UUID, UUID, TEXT, TEXT, NUMERIC, TEXT)',
+    'public.report_execution(UUID, TEXT, UUID, UUID, TEXT, TEXT)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+  END LOOP;
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE ALL ON public.approval_requests, public.approval_events FROM %I', r);
+      FOREACH f IN ARRAY ARRAY[
+        'public.approval_event(UUID, TEXT, TEXT, TEXT, JSONB)', 'public.approval_held(TEXT, UUID)',
+        'public.expire_approvals(UUID)', 'public.decide_approval(UUID, UUID, BOOLEAN)',
+        'public.claim_approval(UUID, TEXT, UUID, UUID, TEXT, TEXT, NUMERIC, TEXT)',
+        'public.report_execution(UUID, TEXT, UUID, UUID, TEXT, TEXT)'] LOOP
+        EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+      END LOOP;
+    END IF;
+  END LOOP;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+    -- Supabase grants new tables widely by default, so take that back first.
+    REVOKE ALL ON public.approval_requests, public.approval_events FROM service_role;
+    GRANT SELECT, INSERT, UPDATE ON public.approval_requests TO service_role;
+    GRANT SELECT, INSERT ON public.approval_events TO service_role;
+    FOREACH f IN ARRAY ARRAY[
+      'public.approval_event(UUID, TEXT, TEXT, TEXT, JSONB)', 'public.approval_held(TEXT, UUID)',
+      'public.expire_approvals(UUID)', 'public.decide_approval(UUID, UUID, BOOLEAN)',
+      'public.claim_approval(UUID, TEXT, UUID, UUID, TEXT, TEXT, NUMERIC, TEXT)',
+      'public.report_execution(UUID, TEXT, UUID, UUID, TEXT, TEXT)'] LOOP
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', f);
+    END LOOP;
+  END IF;
+END;
+$$;
+-- END approvals
+
+-- Same text as migrations/006_approvals.sql (a test keeps them identical).
 -- BEGIN record_audit
 -- One call is one transaction: the agent row is locked, the daily limit is checked
 -- against the locked values, and the audit record and the agent update commit
 -- together or not at all. An amount at or above the sign-off threshold is never
 -- approved here: it is escalated (or blocked, if it is also over the limit).
 -- The server signs each possible outcome in advance, and
--- this function picks the one that is true under the lock.
+-- this function picks the one that is true under the lock. Approved amounts that
+-- are not yet claimed count against the limit, and an escalation made with an API
+-- key (p_action.key_id) creates the request a person can approve.
 CREATE OR REPLACE FUNCTION public.record_audit(
   p_developer_id UUID,
   p_agent_id     TEXT,
@@ -290,6 +703,10 @@ DECLARE
   suspend    BOOLEAN;
   counted    NUMERIC;
   log_id     UUID;
+  held       NUMERIC;
+  request_id UUID;
+  until      TIMESTAMPTZ;
+  key_id     UUID;
 BEGIN
   -- Written as a range test because NUMERIC 'NaN' equals itself and is not < 0.
   IF p_amount IS NULL OR NOT (p_amount >= 0 AND p_amount <= 1000000000) OR p_amount <> round(p_amount, 2) THEN
@@ -313,9 +730,11 @@ BEGIN
   spent := CASE WHEN a.last_audit_date IS NOT NULL AND (a.last_audit_date AT TIME ZONE 'UTC')::DATE >= today
                 THEN a.spent_today ELSE 0 END;
 
+  held := public.approval_held(a.id);
+
   IF p_outcomes ? 'blocked' THEN
     chosen := 'blocked';
-  ELSIF p_amount > 0 AND spent + p_amount > COALESCE((a.policy->>'spending_limit')::NUMERIC, 100) THEN
+  ELSIF p_amount > 0 AND spent + held + p_amount > COALESCE((a.policy->>'spending_limit')::NUMERIC, 100) THEN
     chosen := 'over_limit';
   ELSIF p_amount > 0 AND p_amount >= COALESCE((a.policy->>'requires_human_signoff_over')::NUMERIC, 50) THEN
     chosen := 'escalate';
@@ -336,7 +755,7 @@ BEGIN
   END IF;
   reason := o->>'reason';
   IF chosen = 'over_limit' THEN
-    reason := replace(reason, '{projected}', to_char(spent + p_amount, 'FM999999999999990.00'));
+    reason := replace(reason, '{projected}', to_char(spent + held + p_amount, 'FM999999999999990.00'));
   END IF;
   flags := ARRAY(SELECT jsonb_array_elements_text(o->'flags'));
   counted := CASE WHEN verdict = 'APPROVED' THEN p_amount ELSE 0 END;
@@ -363,7 +782,31 @@ BEGIN
   WHERE id = a.id;
   IF NOT FOUND THEN RAISE EXCEPTION 'agent update failed'; END IF;
 
+  key_id := (p_action->>'key_id')::UUID;
+  IF chosen = 'escalate' AND key_id IS NOT NULL AND NOT suspend THEN
+    -- Asking again for the same thing returns the same request: one approval, one action.
+    SELECT q.id, q.expires_at INTO request_id, until FROM public.approval_requests q
+     WHERE q.agent_id = a.id AND q.state = 'pending' AND q.expires_at > clock_timestamp()
+       AND q.requested_by_key_id = key_id AND q.policy = a.policy AND q.action_amount = p_amount
+       AND q.action_type = COALESCE(NULLIF(p_action->>'type', ''), 'unknown')
+       AND q.action_domain = COALESCE(p_action->>'domain', '')
+       AND q.action_description = COALESCE(p_action->>'description', '')
+     LIMIT 1;
+    -- At most 20 wait for an answer per agent; past that there is nothing to approve.
+    IF request_id IS NULL AND (SELECT count(*) FROM public.approval_requests q
+          WHERE q.agent_id = a.id AND q.state = 'pending' AND q.expires_at > clock_timestamp()) < 20 THEN
+      until := clock_timestamp() + INTERVAL '24 hours';
+      INSERT INTO public.approval_requests (developer_id, agent_id, audit_id, requested_by_key_id,
+        action_type, action_domain, action_amount, action_description, policy, policy_reason, expires_at)
+      VALUES (a.developer_id, a.id, log_id, key_id, COALESCE(NULLIF(p_action->>'type', ''), 'unknown'),
+        COALESCE(p_action->>'domain', ''), p_amount, COALESCE(p_action->>'description', ''), a.policy, reason, until)
+      RETURNING id INTO request_id;
+      PERFORM public.approval_event(request_id, 'requested', 'key', key_id::TEXT);
+    END IF;
+  END IF;
+
   RETURN jsonb_build_object(
+    'approval_id', request_id, 'approval_expires_at', until,
     'result', 'recorded', 'audit_id', log_id, 'verdict', verdict, 'reason', reason,
     'flags', to_jsonb(flags), 'trust_score', trust, 'auto_suspended', suspend,
     'signature', o->>'signature');
