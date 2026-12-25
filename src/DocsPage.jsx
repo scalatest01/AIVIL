@@ -18,6 +18,7 @@ const NAV_SECTIONS = [
   { id:"audit", label:"Audit" },
   { id:"sharing", label:"Sharing Agent Identity" },
   { id:"policy", label:"Policy Engine" },
+  { id:"approvals", label:"Human Approval" },
   { id:"webhooks", label:"Webhooks" },
   { id:"security", label:"Security & Rogue Detection" },
   { id:"api-reference", label:"API Reference" },
@@ -200,6 +201,7 @@ if (verdict.status === "APPROVED") {
 }
 
 if (verdict.status === "ESCALATE") {
+  // Do not act. See Human Approval below.
   notifyHuman(verdict.reason)
 }
 
@@ -267,13 +269,16 @@ if (verdict.status === "BLOCKED") {
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Available Tools</h3>
             <MCPTool name="aivil_audit" desc="Audit any action before executing. Returns APPROVED, ESCALATE, or BLOCKED with full reason and policy flags."/>
+            <MCPTool name="aivil_get_approval" desc="Check whether a person has approved an escalated action."/>
+            <MCPTool name="aivil_claim_approval" desc="Take an approval, once, for exactly the same action. Proceed only when proceed is true."/>
+            <MCPTool name="aivil_report_execution" desc="Report executed or failed after a claim. Stored as the agent's word, not verified."/>
             <MCPTool name="aivil_get_or_create" desc="Find an existing agent by name or create it if it doesn't exist. Idempotent — safe to call every time."/>
             <MCPTool name="aivil_create_agent" desc="Register a new agent with verified identity, cryptographic keypair, and birth certificate."/>
             <MCPTool name="aivil_get_agent" desc="Get agent status, trust score, DID, policy, and birth certificate hash."/>
             <MCPTool name="aivil_audit_log" desc="Get recent audit decisions — APPROVED, ESCALATE, BLOCKED history."/>
             <MCPTool name="aivil_verify_agent" desc="Publicly verify any agent. No API key needed."/>
             <MCPTool name="aivil_suspend_agent" desc="Suspend a rogue agent immediately. Blocks all further actions."/>
-            <MCPTool name="aivil_update_policy" desc="Update spending limits, blocked topics, and enforcement mode."/>
+            <MCPTool name="aivil_update_policy" desc="Update the spending limit, sign-off threshold, blocked topics and enforcement mode."/>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Example — Claude + AIVIL</h3>
             <Code>{`// Tell Claude:
@@ -369,6 +374,9 @@ gateway.aivildev.com/together   → api.together.xyz`}</Code>
   POST /agents/:id/audit     submit audit requests for its own agent
   GET  /agents/:id           read its own agent details
   GET  /agents/name/:name    the same, looked up by its own name
+  GET  /agents/:id/approvals/:approvalId          read its own request
+  POST /agents/:id/approvals/:approvalId/claim    take an approval
+  POST /agents/:id/approvals/:approvalId/result   report the outcome
 Everything else answers 403 with code AGENT_KEY_FORBIDDEN,
 including audit history, other agents, policy, suspend,
 reactivate, retire, agent creation and key management.`}</Code>
@@ -422,6 +430,30 @@ curl -X POST https://api.aivildev.com/account/keys \\
           </Section>
 
           {/* Webhooks */}
+          <Section id="approvals" title="Human Approval">
+            <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:16 }}>
+              <code>ESCALATE</code> means: do not act, ask a person. When the audit was made with an API key, the verdict carries an <code>approval_id</code> and the request appears under <b>Approvals</b> in the dashboard. Only the account owner, signed in with email and password, can approve it, and approving asks for the password again. No API key can approve.
+            </p>
+            <Code>{`const action = { type: "purchase", amount: 75, domain: "vendor.com", description: "Chairs" }
+const verdict = await aivil.audit(agentId, action)
+
+if (verdict.status === "ESCALATE" && verdict.approval_id) {
+  // later, once getApproval() shows the status "approved":
+  await aivil.claimApproval(agentId, verdict.approval_id, action) // throws unless it succeeded
+  await doTheThing()
+  await aivil.reportExecution(agentId, verdict.approval_id, "executed", myTransactionId)
+}`}</Code>
+            <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:16 }}>
+              A pending request expires after 24 hours. An approval can be claimed once, within one hour, with the same API key that asked and exactly the same type, amount, domain and description. Approval alone is not permission to act: proceed only if the claim succeeds. A reported outcome is stored as the agent's word. AIVIL never performs the action and cannot confirm that it happened.
+            </p>
+            <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:16 }}>
+              An approved amount is held against the daily limit until it is claimed or expires. A claimed amount counts as spent, even if the agent reports failure. Changing the agent's policy, suspending or retiring it, or revoking or rotating the key cancels its open requests.
+            </p>
+            <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:16 }}>
+              <b>Limits of this:</b> an agent that can pay without asking AIVIL is not stopped by it, so put the claim in the code that moves the money. Give agents agent keys only. Anyone with the owner's password or mailbox can approve. The threshold applies to each action on its own. No email is sent; register the <code>approval.requested</code> webhook to be told.
+            </p>
+          </Section>
+
           <Section id="webhooks" title="Webhooks">
             <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:20 }}>
               Register a public HTTPS address with an admin key. The response holds your <b>signing secret</b>. Registering again returns the same secret; rotating replaces it at once.
@@ -561,13 +593,16 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
   timestamp: "2026-05-20T...",
   signature: "b6ab9d22...",
   audit_id: "b2669b85-..."
+  // ESCALATE may add:
+  // approval_id: "...",
+  // approval: { status: "pending", expires_at: "..." }
 }`}</Code>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Verdict Status</h3>
             <div style={{ display:"grid", gap:8, marginBottom:24 }}>
               {[
                 [C.green, "APPROVED", "Action is within policy. Safe to proceed."],
-                [C.gold, "ESCALATE", "Amount is at or above the human signoff threshold. Get human approval before proceeding. Approve it in the dashboard, then claim it with claimApproval."],
+                [C.gold, "ESCALATE", "Amount is at or above the human signoff threshold. Do not proceed until a person approves and the claim succeeds. See Human Approval."],
                 [C.red, "BLOCKED", "Policy violation. Do not proceed. Log the reason."],
               ].map(([color, status, desc])=>(
                 <div key={status} style={{ display:"flex", gap:12, padding:"12px 16px", background:C.card, border:`1px solid ${C.border}`, borderRadius:6 }}>
@@ -723,6 +758,15 @@ await aivil.reactivate("AGT-ID", "Reviewed and cleared")`}</Code>
             <Endpoint method="POST" path="/agents/:id/audit" desc="Audit an action"/>
             <Endpoint method="GET" path="/agents/:id/audit" desc="Get audit log"/>
 
+            <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Approvals</h3>
+            <Endpoint method="GET" path="/approvals" desc="List requests (signed-in owner, not an API key)"/>
+            <Endpoint method="GET" path="/approvals/:approvalId" desc="One request with its history (owner)"/>
+            <Endpoint method="POST" path="/approvals/:approvalId/approve" desc="Approve; needs the password (owner)"/>
+            <Endpoint method="POST" path="/approvals/:approvalId/reject" desc="Reject (owner)"/>
+            <Endpoint method="GET" path="/agents/:id/approvals/:approvalId" desc="Agent reads its own request"/>
+            <Endpoint method="POST" path="/agents/:id/approvals/:approvalId/claim" desc="Take an approval, once"/>
+            <Endpoint method="POST" path="/agents/:id/approvals/:approvalId/result" desc="Report executed or failed"/>
+
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Verification</h3>
             <Endpoint method="GET" path="/verify/:agentId" desc="Public verification (no auth needed)"/>
             <Endpoint method="GET" path="/stats" desc="Usage statistics"/>
@@ -838,6 +882,8 @@ curl https://mcp.aivildev.com`}</Code>
                 ["400", "Missing required field", "A required field is missing. Check name, role, owner"],
                 ["403", "Not allowed", "AGENT_KEY_FORBIDDEN: an agent key was used for something that needs an admin key. Also returned when a plan limit is reached"],
                 ["404", "Agent not found", "The agent ID does not exist or belongs to another developer"],
+                ["409", "Approval cannot be used", "NOT_APPROVED, MISMATCH, ALREADY_CLAIMED, CANCELLED or OVER_LIMIT, for example. Do not act"],
+                ["503", "Temporarily unavailable", "No verdict or approval could be recorded. Do not act"],
                 ["500", "Server error", "Something went wrong. Try again or contact support"],
               ].map(([code, title, desc], i, arr)=>(
                 <div key={code} style={{ display:"flex", gap:16, padding:"14px 16px", borderBottom:i<arr.length-1?`1px solid ${C.border}`:"none" }}>
