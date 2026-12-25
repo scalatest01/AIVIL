@@ -1,23 +1,56 @@
-name: Deploy to Server
+# Releases the API to the production server, only when a person starts it
+# (Actions tab, "Run workflow"). A push never deploys. See docs/RELEASING.md.
+name: Deploy API (manual)
 
 on:
-  push:
-    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "deploy" to release the current main to production'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  test:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'deploy'
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy to Hetzner
-        uses: appleboy/ssh-action@master
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SERVER_SSH_KEY }}
-          script: |
-            cd /var/www/aivil-api
-            git fetch origin main
-            git reset --hard origin/main
-            npm install --production
-            pm2 restart aivil-api --update-env
-            echo "Deployed successfully"
+          node-version: 24
+      - run: npm ci
+      - run: npm ci
+        working-directory: test/local
+      - run: npm test
+        working-directory: test/local
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Deploy over SSH
+        env:
+          # New names on purpose: the secrets of the old, deleted server are not read.
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_USER: ${{ secrets.PROD_USER }}
+          PROD_SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
+          PROD_KNOWN_HOSTS: ${{ secrets.PROD_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          for name in PROD_HOST PROD_USER PROD_SSH_KEY PROD_KNOWN_HOSTS; do
+            [ -n "${!name}" ] || { echo "::error::The secret $name is not set"; exit 1; }
+          done
+          mkdir -p ~/.ssh
+          (umask 077; printf '%s\n' "$PROD_SSH_KEY" > ~/.ssh/deploy)
+          printf '%s\n' "$PROD_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "$PROD_USER@$PROD_HOST" bash -s -- "$GITHUB_SHA" < scripts/deploy-server.sh
