@@ -567,7 +567,7 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
             <div style={{ display:"grid", gap:8, marginBottom:24 }}>
               {[
                 [C.green, "APPROVED", "Action is within policy. Safe to proceed."],
-                [C.gold, "ESCALATE", "Action exceeds human signoff threshold. Get human approval before proceeding."],
+                [C.gold, "ESCALATE", "Amount is at or above the human signoff threshold. Get human approval before proceeding. AIVIL has no approve button: decide outside it."],
                 [C.red, "BLOCKED", "Policy violation. Do not proceed. Log the reason."],
               ].map(([color, status, desc])=>(
                 <div key={status} style={{ display:"flex", gap:12, padding:"12px 16px", background:C.card, border:`1px solid ${C.border}`, borderRadius:6 }}>
@@ -586,7 +586,7 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
   fallback: "block",   // default: "escalate"
 })
 
-// Approving while AIVIL is unreachable needs both options.
+// Approving free actions (amount 0) while AIVIL is unreachable needs both options.
 // No policy or spending limit is checked for those actions.
 // { fallback: "approve", allowFallbackApproval: true }`}</Code>
 

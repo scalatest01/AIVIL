@@ -121,7 +121,7 @@ module.exports = [
     await button(h.page, /NEXT/).click();
 
     await field(h.page, "SPENDING LIMIT (USD)").fill("250");
-    await field(h.page, "HUMAN SIGNOFF OVER (USD)").fill("40");
+    await field(h.page, "HUMAN SIGNOFF FROM (USD)").fill("40");
     await field(h.page, "MAX REQUESTS / HOUR").fill("30");
     const allowed = h.page.getByPlaceholder("e.g. procurement, vendors");
     await allowed.fill("Vendors, pricing, vendors"); await allowed.press("Enter");

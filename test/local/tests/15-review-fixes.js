@@ -51,8 +51,8 @@ module.exports = [
 
   ["the MCP server does not turn a zero limit into 100", async () => {
     const source = fs.readFileSync(path.join(ROOT, "mcp-server.js"), "utf8");
-    assert.doesNotMatch(source, /spending_limit\s*\|\|/);
-    assert.equal(source.match(/spending_limit \?\? 100/g).length, 3);
+    // MCP fills in no default of its own; test 23 checks a limit of 0 is stored as 0.
+    assert.doesNotMatch(source, /spending_limit\s*(\|\||\?\?)/);
   }],
 
   ["the migrations refuse a database built from the older schema", async () => {

@@ -6,23 +6,35 @@ const PORT = 3003;
 const AIVIL_API = "https://api.aivildev.com";
 
 // ─── AIVIL API HELPER ─────────────────────────────────────────────────────────
+const API_TIMEOUT_MS = 10000;
+
+// An answer counts only if it arrived in time, with a success status and as a
+// JSON object. Anything else comes back as an error, never as a result.
 const aivilCall = async (method, path, body, apiKey) => {
   const res = await fetch(`${AIVIL_API}${path}`, {
     method,
+    signal: AbortSignal.timeout(API_TIMEOUT_MS),
+    redirect: "error",
     headers: {
       "Content-Type": "application/json",
       ...(apiKey ? { "Authorization": `Bearer ${apiKey}` } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
-  return res.json();
+  const data = await res.json();
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Unexpected answer");
+  if (res.ok) return data;
+  return { code: data.code, error: typeof data.error === "string" && data.error ? data.error : `AIVIL refused the request (${res.status})` };
 };
+
+// The answer to an audit that produced no verdict.
+const noVerdict = (why) => ({ error: `${why.replace(/[.\s]+$/, "")}. Do not proceed.`, proceed: false });
 
 // ─── MCP TOOLS DEFINITION ─────────────────────────────────────────────────────
 const TOOLS = [
   {
     name: "aivil_audit",
-    description: "Audit an agent action against its policy BEFORE executing it. Returns APPROVED, ESCALATE, or BLOCKED. Always call this before any action that involves spending money, sending messages, accessing APIs, or making decisions.",
+    description: "Audit an agent action against its policy BEFORE executing it. Proceed only if proceed is true. ESCALATE means a person must approve first: stop and ask them. Never split or relabel an action to avoid approval. BLOCKED, or any error, means do not proceed. Call this before any action that involves spending money, sending messages, accessing APIs, or making decisions.",
     inputSchema: {
       type: "object",
       properties: {
@@ -47,7 +59,8 @@ const TOOLS = [
         role:           { type: "string",  description: "Agent role e.g. Procurement Specialist" },
         owner:          { type: "string",  description: "Owner or company name" },
         purpose:        { type: "string",  description: "What this agent does" },
-        spending_limit: { type: "number",  description: "Max spend per transaction in USD" },
+        spending_limit: { type: "number",  description: "Total USD the agent may spend per day (UTC). 0 blocks all spending" },
+        requires_human_signoff_over: { type: "number", description: "An action of this amount or more needs human approval (default 50). Separate from spending_limit" },
         blocked_topics: { type: "array",   items: { type: "string" }, description: "Topics to block e.g. gambling, adult" },
         allowed_topics: { type: "array",   items: { type: "string" }, description: "Topics to allow e.g. procurement, vendors" },
       },
@@ -162,6 +175,10 @@ const argumentError = (tool, args, key) => {
   return null;
 };
 
+// The policy fields a tool was given, passed on exactly as given: the API checks them.
+const POLICY_ARGS = ["spending_limit", "requires_human_signoff_over", "blocked_topics", "allowed_topics", "enforcement_mode"];
+const policyFrom = (args) => Object.fromEntries(POLICY_ARGS.filter((f) => args[f] !== undefined).map((f) => [f, args[f]]));
+
 // ─── TOOL EXECUTOR ────────────────────────────────────────────────────────────
 const executeTool = async (toolName, args) => {
   try {
@@ -176,28 +193,33 @@ const executeTool = async (toolName, args) => {
 
       case "aivil_audit": {
         const result = await aivilCall("POST", `/agents/${agentId}/audit`, {
-  action: {
-    type:        args.action_type,
-    // Sent exactly as given. The API refuses a missing or bad amount.
-    amount:      args.action_amount,
-    domain:      args.action_domain || "",
-    description: args.description || "",
-  }
-}, key);
+          action: {
+            type:        args.action_type,
+            // Sent exactly as given. The API refuses a missing or bad amount.
+            amount:      args.action_amount,
+            domain:      args.action_domain || "",
+            description: args.description || "",
+          },
+        }, key);
 
-        if (result.error) return { error: result.error };
+        if (result.error) return noVerdict(result.error);
 
         const v = result.verdict;
         const status = v?.status;
-        // Anything else is not an audit answer, and must not be passed on as one.
-        if (!["APPROVED", "ESCALATE", "BLOCKED"].includes(status)) {
-          return { error: "The AIVIL API did not return a verdict. Do not proceed." };
+        // Anything else is not an audit answer about this agent, and must not be passed on as one.
+        if (result.success !== true || !["APPROVED", "ESCALATE", "BLOCKED"].includes(status) || v.agent_id !== args.agent_id ||
+            (v.flags !== undefined && !Array.isArray(v.flags)) ||
+            (status === "APPROVED" && v.flags?.includes("NEEDS_SIGNOFF"))) {
+          return noVerdict("The AIVIL API did not return a verdict");
         }
         const reason = v.reason || result.reason;
         const flags  = v.flags  || result.flags || [];
         return {
           ...(v.demo && { demo: true }),
           verdict:        status,
+          // The one field to act on. A demo verdict authorises nothing.
+          proceed:        status === "APPROVED" && !v.demo,
+          approval_required: status === "ESCALATE",
           reason:         reason,
           flags:          flags,
           trust_score:    v.trust_score    || result.trust_score,
@@ -209,7 +231,7 @@ const executeTool = async (toolName, args) => {
             ? '✓ Action approved. Proceed.'
             : status === 'BLOCKED'
             ? ('✕ Action BLOCKED. Do NOT proceed. Reason: ' + reason)
-            : ('⚠ Action requires human review. Reason: ' + reason),
+            : ('⚠ Do NOT proceed yet: a person must approve this action first. Reason: ' + reason),
         };
       }
 
@@ -219,15 +241,7 @@ const executeTool = async (toolName, args) => {
           role:    args.role,
           owner:   args.owner,
           purpose: args.purpose || "",
-          policy: {
-            spending_limit:               args.spending_limit ?? 100,
-            blocked_topics:               args.blocked_topics || [],
-            allowed_topics:               args.allowed_topics || [],
-            enforcement_mode:             "balanced",
-            rogue_detection:              "automatic",
-            max_requests_per_hour:        200,
-            requires_human_signoff_over:  args.spending_limit ?? 100,
-          },
+          policy: policyFrom(args),
         }, key);
 
         if (result.error) return { error: result.error };
@@ -255,7 +269,7 @@ const executeTool = async (toolName, args) => {
             status:    found.agent.status,
             trust_score: found.agent.trust_score,
             created:   false,
-            message:   `Found existing agent: ${found.agent.name} (${found.agent.id})`,
+            message:   `Found existing agent: ${found.agent.name} (${found.agent.id}). Its policy was not changed.`,
           };
         }
 
@@ -267,11 +281,7 @@ const executeTool = async (toolName, args) => {
           name:  args.name,
           role:  args.role,
           owner: args.owner,
-          policy: {
-            spending_limit:   args.spending_limit ?? 100,
-            enforcement_mode: "balanced",
-            rogue_detection:  "automatic",
-          },
+          policy: policyFrom(args),
         }, key);
 
         if (created.error) return { error: created.error };
@@ -347,11 +357,7 @@ const executeTool = async (toolName, args) => {
       }
 
       case "aivil_update_policy": {
-        const policy = {};
-        if (args.spending_limit  !== undefined) policy.spending_limit   = args.spending_limit;
-        if (args.blocked_topics  !== undefined) policy.blocked_topics   = args.blocked_topics;
-        if (args.allowed_topics  !== undefined) policy.allowed_topics   = args.allowed_topics;
-        if (args.enforcement_mode !== undefined) policy.enforcement_mode = args.enforcement_mode;
+        const policy = policyFrom(args);
 
         const result = await aivilCall("PATCH", `/agents/${agentId}/policy`, { policy }, key);
         if (result.error) return { error: result.error };
@@ -363,7 +369,7 @@ const executeTool = async (toolName, args) => {
     }
   } catch (err) {
     console.error(`Tool ${toolName} failed:`, err.name, err.cause?.code || "");
-    return { error: "The AIVIL request failed" };
+    return toolName === "aivil_audit" ? noVerdict("The AIVIL request failed") : { error: "The AIVIL request failed" };
   }
 };
 

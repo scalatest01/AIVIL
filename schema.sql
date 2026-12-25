@@ -257,11 +257,13 @@ END;
 $$;
 -- END admin_keys
 
--- Same text as migrations/001_record_audit.sql (a test keeps them identical).
+-- Same text as migrations/005_signoff_at_threshold.sql (a test keeps them identical).
 -- BEGIN record_audit
 -- One call is one transaction: the agent row is locked, the daily limit is checked
 -- against the locked values, and the audit record and the agent update commit
--- together or not at all. The server signs each possible outcome in advance, and
+-- together or not at all. An amount at or above the sign-off threshold is never
+-- approved here: it is escalated (or blocked, if it is also over the limit).
+-- The server signs each possible outcome in advance, and
 -- this function picks the one that is true under the lock.
 CREATE OR REPLACE FUNCTION public.record_audit(
   p_developer_id UUID,
@@ -276,7 +278,8 @@ LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_temp
 AS $$
 DECLARE
   a          public.agents%ROWTYPE;
-  today      DATE := (p_now AT TIME ZONE 'UTC')::DATE;
+  decided    TIMESTAMPTZ;
+  today      DATE;
   spent      NUMERIC;
   chosen     TEXT;
   o          JSONB;
@@ -302,6 +305,11 @@ BEGIN
   IF a.status <> 'active' THEN RETURN jsonb_build_object('result', 'inactive', 'status', a.status); END IF;
   IF a.policy IS DISTINCT FROM p_policy THEN RETURN jsonb_build_object('result', 'policy_changed'); END IF;
 
+  -- The day is the one on which the decision is made, read after the lock: a call
+  -- stamped before midnight must not be judged against a fresh day's total.
+  decided := GREATEST(p_now, clock_timestamp());
+  today := (decided AT TIME ZONE 'UTC')::DATE;
+
   spent := CASE WHEN a.last_audit_date IS NOT NULL AND (a.last_audit_date AT TIME ZONE 'UTC')::DATE >= today
                 THEN a.spent_today ELSE 0 END;
 
@@ -309,7 +317,7 @@ BEGIN
     chosen := 'blocked';
   ELSIF p_amount > 0 AND spent + p_amount > COALESCE((a.policy->>'spending_limit')::NUMERIC, 100) THEN
     chosen := 'over_limit';
-  ELSIF p_amount > 0 AND p_amount > COALESCE((a.policy->>'requires_human_signoff_over')::NUMERIC, 50) THEN
+  ELSIF p_amount > 0 AND p_amount >= COALESCE((a.policy->>'requires_human_signoff_over')::NUMERIC, 50) THEN
     chosen := 'escalate';
   ELSE
     chosen := 'approved';
@@ -322,6 +330,10 @@ BEGIN
 
   verdict := o->>'verdict';
   IF verdict IS NULL THEN RAISE EXCEPTION 'missing outcome %', chosen; END IF;
+  -- The server words and signs each outcome, but cannot turn one into another.
+  IF verdict <> (CASE chosen WHEN 'approved' THEN 'APPROVED' WHEN 'escalate' THEN 'ESCALATE' ELSE 'BLOCKED' END) THEN
+    RAISE EXCEPTION 'outcome % cannot be %', chosen, verdict;
+  END IF;
   reason := o->>'reason';
   IF chosen = 'over_limit' THEN
     reason := replace(reason, '{projected}', to_char(spent + p_amount, 'FM999999999999990.00'));
@@ -347,7 +359,7 @@ BEGIN
     approved_count  = approved_count  + (verdict = 'APPROVED')::INT,
     escalated_count = escalated_count + (verdict = 'ESCALATE')::INT,
     blocked_count   = blocked_count   + (verdict = 'BLOCKED')::INT,
-    last_audit_date = GREATEST(COALESCE(last_audit_date, p_now), p_now)
+    last_audit_date = GREATEST(COALESCE(last_audit_date, decided), decided)
   WHERE id = a.id;
   IF NOT FOUND THEN RAISE EXCEPTION 'agent update failed'; END IF;
 

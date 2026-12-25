@@ -70,6 +70,35 @@ const aivil = new AIVIL({
 })
 ```
 
+## Spending limit and human approval
+
+Each agent has two separate settings.
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `spending_limit` | Total USD the agent may spend per day (UTC). `0` blocks all spending | 100 |
+| `requires_human_signoff_over` | An action of this amount **or more** needs a person's approval. `0` sends every cost to a person | 50 |
+
+For an action that costs money, the first rule that applies decides:
+
+1. A rule of the policy forbids it (domain, topic) → `BLOCKED`.
+2. It would take today's total above the spending limit → `BLOCKED`.
+3. Its amount is at or above the sign-off threshold → `ESCALATE`.
+4. Otherwise → `APPROVED`, and the amount is added to today's total.
+
+**How approval works.** `ESCALATE` means: do not act, ask a person. AIVIL records the request in the audit log, but it has **no approve button and no approval API**, and asking again gets `ESCALATE` again. A person decides outside AIVIL and, if they agree, carries out the action or has your own code do it. An amount approved that way is **not** added to the agent's daily total. Raising the threshold to let one action through changes the policy for every later action.
+
+**What AIVIL cannot do.** It answers what your agent asks; it cannot stop a payment the agent makes without asking, and it takes the amount and type the agent declares. The threshold applies to each action on its own, so two $30 actions under a $50 threshold need no approval: the daily limit is what bounds the total.
+
+Over MCP, act only when `proceed` is `true`. It is `false` for `ESCALATE`, `BLOCKED`, demo answers and errors.
+
+**Upgrading.** Agents created through the MCP server before this change have the threshold equal to the spending limit, so they escalate almost nothing. Find them and set a threshold:
+
+```sql
+select id, name, policy->>'spending_limit' as limit_usd from agents
+where policy->>'requires_human_signoff_over' = policy->>'spending_limit';
+```
+
 ## When AIVIL gives no verdict
 
 Proceed only when `verdict.status === "APPROVED"`. `audit()` returns `APPROVED`, `ESCALATE` or `BLOCKED`, or throws.
@@ -82,7 +111,7 @@ Proceed only when `verdict.status === "APPROVED"`. `audit()` returns `APPROVED`,
 
 A fallback verdict has `fallback: true` and the flag `AIVIL_FALLBACK`.
 
-To let actions through while AIVIL cannot be reached, you must set both options. **No policy or spending limit is checked for those actions.**
+To let free actions through while AIVIL cannot be reached, you must set both options. **No policy is checked for those actions.** An action with an amount above 0 is never approved this way.
 
 ```js
 new AIVIL({ apiKey, fallback: "approve", allowFallbackApproval: true })
@@ -133,7 +162,7 @@ Admin keys are managed with your **email and password**, never with an API key, 
 
 A new key is shown once and only its hash is stored. A revoked key stops working at once. If an admin key leaked, revoke it and then check what it could have changed: agent keys, policies and the webhook address stay as they are.
 
-**Running your own server:** run `migrations/001_record_audit.sql`, `002_agent_keys.sql`, `003_admin_key_rotation.sql` and `004_webhook_secret.sql`, in that order, in the Supabase SQL Editor before deploying. A new, empty database needs only `schema.sql`.
+**Running your own server:** run `migrations/001_record_audit.sql`, `002_agent_keys.sql`, `003_admin_key_rotation.sql`, `004_webhook_secret.sql` and `005_signoff_at_threshold.sql`, in that order, in the Supabase SQL Editor before deploying. A new, empty database needs only `schema.sql`.
 
 ## Webhooks
 

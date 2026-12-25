@@ -78,6 +78,8 @@ const fetchWithTimeout = async (url, opts, timeout) => {
 
 // ─── SAFETY HELPERS ───────────────────────────────────────────────────────────
 const VERDICTS = ["APPROVED", "ESCALATE", "BLOCKED"];
+// The types that may leave out an amount, as on the server.
+const FREE_TYPES = ["search", "web_search", "send_email", "read"];
 
 // The connection was never made, so the server cannot have acted on the request.
 const NOT_CONNECTED = ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"];
@@ -205,10 +207,12 @@ class AIVIL {
 
   // The verdict used when the server gave none. APPROVED needs both the explicit
   // opt-in and a server that could not be reached at all.
-  _fallbackVerdict(agentId, fallback, failure) {
+  _fallbackVerdict(agentId, fallback, failure, action) {
     const unreachable = failure.unreachable === true;
     let status = this._fallbackStatus(fallback) || "ESCALATE";
-    if (status === "APPROVED" && !(this.allowFallbackApproval && unreachable)) status = "ESCALATE";
+    // Money is never approved unchecked: whether it needs sign-off cannot be known.
+    const free = action?.amount === 0 || (action?.amount === undefined && FREE_TYPES.includes(action?.type));
+    if (status === "APPROVED" && !(this.allowFallbackApproval && unreachable && free)) status = "ESCALATE";
     console.warn(`[AIVIL] ⚠ No verdict (${failure.message}) Fallback: ${status}`);
     return {
       status,
@@ -390,7 +394,7 @@ class AIVIL {
       if (e.status >= 400 && e.status < 500) throw e;
       failure = e;
     }
-    return this._fallbackVerdict(agentId, fallback, failure);
+    return this._fallbackVerdict(agentId, fallback, failure, action);
   }
 
   // ─── AUDIT LOG ───────────────────────────────────────────────────────────

@@ -284,7 +284,7 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
       {step===3 && (
         <div style={{ animation:"fadeUp 0.3s ease" }}>
           {inp("spending_limit","SPENDING LIMIT (USD)","number")}
-          {inp("requires_human_signoff_over","HUMAN SIGNOFF OVER (USD)","number")}
+          {inp("requires_human_signoff_over","HUMAN SIGNOFF FROM (USD)","number")}
           <div style={{ marginBottom:14 }}>
             <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:6 }}>ALLOWED TOPICS</div>
             <TagInput value={form.allowed_topics} onChange={v=>up("allowed_topics",v)} color={C.green} placeholder="e.g. procurement, vendors"/>
@@ -540,7 +540,7 @@ function PolicyEditor({ agent, apiKey, onClose, onSaved }) {
           {/* Spending */}
           <div style={{ fontSize: 10, color: C.gold, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 12 }}>SPENDING CONTROLS</div>
           {inp("spending_limit", "SPENDING LIMIT (USD)")}
-          {inp("requires_human_signoff_over", "HUMAN SIGNOFF OVER (USD)")}
+          {inp("requires_human_signoff_over", "HUMAN SIGNOFF FROM (USD)")}
 
           {/* Enforcement mode */}
           <div style={{ marginBottom: 16 }}>

@@ -599,12 +599,21 @@ app.patch("/agents/:id/policy", requireApiKey, async (req, res) => {
   const newPolicy = { ...agent.policy, ...policy, version: nextPolicyVersion() };
   const now = new Date().toISOString();
 
+  // Claim the change first. Of two edits made from the same reading only one gets
+  // the row, so neither can silently undo the other or slip past the 24h lock.
+  const claim = supabase.from("agents").update({ policy_updated_at: now }).eq("id", req.params.id);
+  const { data: claimed } = must(await (agent.policy_updated_at
+    ? claim.eq("policy_updated_at", agent.policy_updated_at)
+    : claim.is("policy_updated_at", null)).select("id"));
+  if (!claimed?.length) return res.status(409).json({ error: "The policy was changed by another request. Read it again before changing it." });
+  const release = () => supabase.from("agents").update({ policy_updated_at: agent.policy_updated_at }).eq("id", req.params.id);
+
   must(await supabase.from("policy_history").update({ active_to: now }).eq("agent_id", req.params.id).is("active_to", null));
   const { error: phErr } = await supabase.from("policy_history").insert({ agent_id: req.params.id, version: newPolicy.version, policy: newPolicy, changed_by: req.developerId, change_reason: change_reason || "Policy update" });
-  if (phErr) throw new Error(`Policy history insert failed: ${phErr.message}`);
+  if (phErr) { await release(); throw new Error(`Policy history insert failed: ${phErr.message}`); }
 
-  const { error: updateErr } = await supabase.from("agents").update({ policy: newPolicy, policy_updated_at: now }).eq("id", req.params.id);
-  if (updateErr) throw new Error(`Policy update failed: ${updateErr.message}`);
+  const { error: updateErr } = await supabase.from("agents").update({ policy: newPolicy }).eq("id", req.params.id);
+  if (updateErr) { await release(); throw new Error(`Policy update failed: ${updateErr.message}`); }
 
   res.json({ success: true, policy: newPolicy });
 });
@@ -871,10 +880,14 @@ const ruleBlock = (policy, action) => {
 const buildOutcomes = async (agent, action, amount, timestamp) => {
   const policy = agent.policy ?? {};
   const blocked = ruleBlock(policy, action);
+  // At or above the threshold a person has to agree. "approved" is then not even
+  // offered to the database, so an older record_audit cannot choose it: it fails,
+  // nothing is recorded and the caller gets no verdict.
+  const needsSignoff = amount > 0 && amount >= (policy.requires_human_signoff_over ?? 50);
   const choices = blocked
     ? { blocked: ["BLOCKED", blocked.reason, [blocked.flag]] }
     : {
-        approved:   ["APPROVED", "All policy checks passed.", []],
+        ...(!needsSignoff && { approved: ["APPROVED", "All policy checks passed.", []] }),
         escalate:   ["ESCALATE", `$${amount} requires human approval (threshold: $${policy.requires_human_signoff_over ?? 50}).`, ["NEEDS_SIGNOFF"]],
         over_limit: ["BLOCKED", `This $${amount} action would bring daily spend to $\{projected}, exceeding the $${policy.spending_limit ?? 100} limit.`, ["EXCEEDS_DAILY_LIMIT"]],
       };
@@ -924,6 +937,7 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
   // Demo mode — run real policy logic without DB
   if (req.isDemo) {
     if (!demoAgent(req.params.id)) return notDemoAgent(res);
+    const { spending_limit: limit, requires_human_signoff_over: signoff = 50 } = demoAgent(req.params.id).policy;
     const domain = (action.domain || "").toLowerCase();
     const desc   = (action.description || "").toLowerCase();
     const BLOCKED_DOMAINS = ["gambling","adult","casino","crypto","porn"];
@@ -933,10 +947,10 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
       status = "BLOCKED"; reason = `Domain "${domain}" is restricted by policy.`; flags = ["RESTRICTED_DOMAIN"];
     } else if (BLOCKED_TOPICS.some(t => desc.includes(t))) {
       status = "BLOCKED"; reason = "Action description contains a blocked topic."; flags = ["BLOCKED_TOPIC"];
-    } else if (amount > 100) {
-      status = "BLOCKED"; reason = `$${amount} exceeds demo spending limit of $100.`; flags = ["EXCEEDS_SPENDING_LIMIT"];
-    } else if (amount > 50) {
-      status = "ESCALATE"; reason = `$${amount} requires human approval (threshold: $50).`; flags = ["NEEDS_SIGNOFF"];
+    } else if (amount > limit) {
+      status = "BLOCKED"; reason = `$${amount} exceeds demo spending limit of $${limit}.`; flags = ["EXCEEDS_SPENDING_LIMIT"];
+    } else if (amount > 0 && amount >= signoff) {
+      status = "ESCALATE"; reason = `$${amount} requires human approval (threshold: $${signoff}).`; flags = ["NEEDS_SIGNOFF"];
     }
     // Deliberately unsigned and unlogged, so it cannot pass as a real approval.
     const message = status === "APPROVED" ? "DEMO: would be approved. Nothing was authorised or recorded."

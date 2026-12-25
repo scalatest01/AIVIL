@@ -80,7 +80,7 @@ const flood = (amount, expected) => withAgent(async (s, spend) => {
 // Only a real server runs transactions side by side; PGlite has one connection.
 const control = process.env.AIVIL_TEST_PG ? [
   ["control: without FOR UPDATE the same flood overspends", withAgent(async (s, spend) => {
-    const sql = fs.readFileSync(path.join(ROOT, "migrations", "001_record_audit.sql"), "utf8");
+    const sql = fs.readFileSync(path.join(ROOT, "migrations", "005_signoff_at_threshold.sql"), "utf8");
     assert.ok(sql.includes("FOR UPDATE;"));
     await s.supabase.db.exec(sql.replace("FOR UPDATE;", ";"));
     await slowInserts(s);
@@ -142,7 +142,7 @@ module.exports = [
   ["public roles cannot call the function", async () => {
     const s = await boot();
     try {
-      const sql = fs.readFileSync(path.join(ROOT, "migrations", "001_record_audit.sql"), "utf8");
+      const sql = fs.readFileSync(path.join(ROOT, "migrations", "005_signoff_at_threshold.sql"), "utf8");
       await s.supabase.db.exec(`do $$ declare r text; begin
         foreach r in array array['anon','authenticated','service_role'] loop
           if not exists (select 1 from pg_roles where rolname = r) then execute format('create role %I', r); end if;
@@ -167,7 +167,7 @@ module.exports = [
       return text.slice(text.indexOf("-- BEGIN record_audit"), text.indexOf("-- END record_audit"));
     };
     assert.ok(cut("schema.sql").includes("FOR UPDATE"));
-    assert.equal(cut("schema.sql"), cut("migrations/001_record_audit.sql"));
+    assert.equal(cut("schema.sql"), cut("migrations/005_signoff_at_threshold.sql"));
   }],
   ["an upgraded database without the migration refuses audits", withAgent(async (s, spend) => {
     await s.supabase.db.exec("drop function record_audit");
