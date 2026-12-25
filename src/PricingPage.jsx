@@ -85,7 +85,7 @@ export default function PricingPage() {
               {[
                 ["5 agents", "Create and manage up to 5 AI agents"],
                 ["1,000 audits / month", "Policy checks, verdicts, and audit logs"],
-                ["Real cryptographic identity", "EC P-256 keypairs, W3C DIDs, birth certificates"],
+                ["Agent registry", "Agent IDs, DIDs, optional public key"],
                 ["Full policy engine", "Spending limits, domain rules, topic filters"],
                 ["Live dashboard", "Real-time audit feed and agent monitoring"],
                 ["MCP server", "Zero-code Claude integration"],
@@ -155,7 +155,7 @@ export default function PricingPage() {
         <div style={{ maxWidth:900, margin:"0 auto 80px", padding:"0 40px" }}>
           <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:16 }}>
             {[
-              ["🔒", "Secure by default", "Real EC P-256 cryptography. Private keys never stored. Every decision cryptographically signed."],
+              ["🔒", "Secure by default", "Private keys are never stored. Optional P-256 action signatures. Verdicts carry a server signature."],
               ["⚡", "Up in 5 minutes", "npm install aivil and you are live. No infrastructure setup. No credit card."],
               ["🌍", "MIT license", "Full source on GitHub. Use it anywhere. Build anything on top. No vendor lock-in. Ever."],
             ].map(([icon, title, desc]) => (

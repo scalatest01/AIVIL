@@ -1,7 +1,7 @@
 # AIVIL Roadmap
 
 ## ✅ v1.0.0 — Foundation (Shipped)
-- [x] Agent identity — EC P-256 keypairs, DID documents, birth certificates
+- [x] Agent registry — IDs, optional developer-supplied public keys, DID documents, registration hashes
 - [x] Policy engine — spending limits, domain restrictions, topic filtering
 - [x] Audit trail — HMAC-signed, tamper-proof, immutable
 - [x] REST API — full CRUD for agents, audits, policies

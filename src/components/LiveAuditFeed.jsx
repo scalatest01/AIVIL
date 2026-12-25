@@ -90,7 +90,7 @@ export default function LiveDemoSection() {
           maxWidth: '600px',
           margin: '0 auto'
         }}>
-          Every decision. Every audit. Verified. Accountable. Live on your dashboard.
+          Every audit decision, recorded and live on your dashboard.
         </p>
       </div>
 

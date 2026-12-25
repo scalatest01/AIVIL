@@ -2,7 +2,7 @@
 
 > The civil registry for artificial intelligence.
 
-Give every AI agent a **verified identity**, **spending controls**, and a **tamper-proof audit trail**.
+Give every AI agent a **registered ID**, **spending controls**, and a **tamper-proof audit trail**.
 
 [![npm version](https://img.shields.io/npm/v/aivil)](https://npmjs.com/package/aivil)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -50,7 +50,7 @@ if (verdict.status === "BLOCKED")   logAndStop(verdict.reason)
 
 ## Features
 
-- **Verified identity** — Every agent gets a real EC P-256 keypair + W3C DID
+- **Agent registry** — Every agent gets a registered ID and a `did:aivil` identifier; you may attach your own P-256 public key
 - **Policy engine** — Spending limits, blocked domains, allowed topics
 - **Audit trail** — Every decision logged, HMAC-signed, tamper-proof
 - **Live dashboard** — See every decision in real time at aivildev.com/app
@@ -119,6 +119,17 @@ Over MCP the same steps are `aivil_audit`, `aivil_get_approval`, `aivil_claim_ap
 - If the answer to a claim is lost, the approval is used up and the amount stays counted. Do not act; audit again.
 - At most 20 requests wait per agent; beyond that `ESCALATE` carries no `approval_id`. Asking again for an identical action returns the same request.
 - No email is sent. Register the `approval.requested` webhook to be told.
+
+**Restricted domains** are compared by host name, so case, a trailing dot, a port
+or a path make no difference. An action whose `domain` cannot be read as a host
+name is blocked while the agent has domain rules. `evil.com` covers that host
+only; use `*.evil.com` for its subdomains as well. AIVIL checks the domain the
+agent declares, not where the agent actually connects.
+
+**Agent signatures are optional.** An unsigned action is accepted, and the SDK and
+MCP server do not sign, so AIVIL does not prove which program sent a request: any
+holder of the key can. A signature that is sent must match the agent's public key,
+or the action is blocked. Signatures are not checked for replay.
 
 **Upgrading.** Agents created through the MCP server before this change have the threshold equal to the spending limit, so they escalate almost nothing. Find them and set a threshold:
 

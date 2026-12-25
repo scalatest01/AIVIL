@@ -22,9 +22,11 @@ export default function App() {
   const [page, setPage] = useState(getPage);
 
   useEffect(() => {
-    window.goToApp = () => { window.history.pushState({}, "", "/app"); setPage("dashboard"); window.scrollTo(0, 0); };
+    // The dashboard and sign-up are loaded afresh, so that nothing loaded on a
+    // public page (analytics) is still running where keys and passwords are typed.
+    window.goToApp = () => window.location.assign("/app");
     window.goToHome = () => { window.history.pushState({}, "", "/"); setPage("landing"); window.scrollTo(0, 0); };
-    window.goToSignup = () => { window.history.pushState({}, "", "/signup#register"); setPage("signup"); window.scrollTo(0, 0); };
+    window.goToSignup = () => window.location.assign("/signup#register");
     window.goToDocs = () => { window.history.pushState({}, "", "/docs"); setPage("docs"); window.scrollTo(0, 0); };
     window.goToPricing = () => { window.history.pushState({}, "", "/pricing"); setPage("pricing"); window.scrollTo(0, 0); };
     const handlePop = () => setPage(getPage());

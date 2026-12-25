@@ -299,7 +299,7 @@ class AIVIL {
 
   // ─── CREATE AGENT ────────────────────────────────────────────────────────
   /**
-   * Register a new AI agent with verified identity, DID, and policy engine.
+   * Register a new AI agent with an ID, DID and policy.
    * @param {Object} config
    * @param {string} config.name         - Agent name
    * @param {string} config.role         - Agent role

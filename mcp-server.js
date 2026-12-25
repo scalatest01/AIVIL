@@ -95,7 +95,7 @@ const TOOLS = [
   },
   {
     name: "aivil_create_agent",
-    description: "Needs an admin key. Register a new AI agent with AIVIL. Gives it a verified identity, cryptographic keypair, DID, and birth certificate. Call once when first deploying an agent.",
+    description: "Needs an admin key. Register a new AI agent with AIVIL. Gives it an agent ID, DID and registration record. Identity is not verified. Call once when first deploying an agent.",
     inputSchema: {
       type: "object",
       properties: {
@@ -155,7 +155,7 @@ const TOOLS = [
   },
   {
     name: "aivil_verify_agent",
-    description: "Publicly verify any AIVIL agent — no API key needed. Check identity, trust score, and status of any agent by ID.",
+    description: "Look up any AIVIL agent's public registry record (name, owner as registered, status, trust score) by ID. No API key needed. It does not authenticate anyone.",
     inputSchema: {
       type: "object",
       properties: {
@@ -428,6 +428,7 @@ const executeTool = async (toolName, args) => {
           did:         result.did,
           birth_hash:  result.birth_hash,
           verified:    true,
+          identity_verified: false, // listed in the registry; who is calling is not checked
           profile_url: `https://aivildev.com/agent/${agentId}`,
         };
       }

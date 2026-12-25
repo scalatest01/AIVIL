@@ -6,7 +6,7 @@
 
     <!-- ─── PRIMARY SEO ──────────────────────────────────────────────────── -->
     <title>AIVIL — AI Agent Audit Trail, Policy Engine & Identity | EU AI Act Compliant</title>
-    <meta name="description" content="Stop runaway AI agent costs. AIVIL gives every AI agent a verified identity, spending limits, and cryptographic audit trail in 3 lines of code. EU AI Act compliant. Free forever. npm install aivil." />
+    <meta name="description" content="Stop runaway AI agent costs. AIVIL gives every AI agent a registered ID, spending limits, and cryptographic audit trail in 3 lines of code. EU AI Act compliant. Free forever. npm install aivil." />
     <meta name="keywords" content="AI agent audit trail, AI agent policy engine, AI agent monitoring, AI agent identity, EU AI Act compliance, LangChain audit, Claude agent monitoring, MCP server, agent governance, agentic AI compliance, AI agent spending limits, tamper-proof audit trail, npm aivil, AI agent security" />
     <meta name="robots" content="index, follow" />
     <meta name="author" content="AIVIL" />
@@ -16,7 +16,7 @@
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://aivildev.com" />
     <meta property="og:title" content="AIVIL — AI Agent Audit Trail & Policy Engine" />
-    <meta property="og:description" content="Stop runaway AI agent costs. Verified identity, spending controls, and tamper-proof audit trail for every AI agent. EU AI Act compliant. Free forever." />
+    <meta property="og:description" content="Stop runaway AI agent costs. Agent registry, spending controls, and tamper-proof audit trail for every AI agent. EU AI Act compliant. Free forever." />
     <meta property="og:image" content="https://aivildev.com/og-image.png" />
     <meta property="og:site_name" content="AIVIL" />
     <meta property="og:locale" content="en_US" />
@@ -26,7 +26,7 @@
     <meta name="twitter:site" content="@Aivilopen" />
     <meta name="twitter:creator" content="@Aivilopen" />
     <meta name="twitter:title" content="AIVIL — AI Agent Audit Trail & Policy Engine" />
-    <meta name="twitter:description" content="Stop runaway AI agent costs. Verified identity, spending controls, and tamper-proof audit trail in 3 lines of code. EU AI Act compliant." />
+    <meta name="twitter:description" content="Stop runaway AI agent costs. Agent registry, spending controls, and tamper-proof audit trail in 3 lines of code. EU AI Act compliant." />
     <meta name="twitter:image" content="https://aivildev.com/og-image.png" />
 
     <!-- ─── THEME ─────────────────────────────────────────────────────────── -->
@@ -40,7 +40,7 @@
       "name": "AIVIL",
       "alternateName": "AI Vital Identity Layer",
       "url": "https://aivildev.com",
-      "description": "AIVIL gives every AI agent a verified cryptographic identity, policy engine with spending controls, and a tamper-proof audit trail. EU AI Act compliant. Free forever.",
+      "description": "AIVIL gives every AI agent a registered ID, policy engine with spending controls, and a tamper-proof audit trail. EU AI Act compliant. Free forever.",
       "applicationCategory": "DeveloperApplication",
       "operatingSystem": "Node.js 18+",
       "offers": {
@@ -72,7 +72,7 @@
           "name": "What is AIVIL?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "AIVIL is the civil registry for AI agents. It gives every AI agent a verified cryptographic identity, spending controls, and a tamper-proof audit trail in 3 lines of code."
+            "text": "AIVIL is the civil registry for AI agents. It gives every AI agent a registered ID, spending controls, and a tamper-proof audit trail in 3 lines of code."
           }
         },
         {
@@ -104,22 +104,21 @@
     </script>
 
     <!-- ─── GOOGLE ANALYTICS ──────────────────────────────────────────────── -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-TD6TJXXNE9"></script>
+    <!-- Public pages only. Never on the dashboard, sign-in, sign-up or password
+         reset: a third-party script could read what is typed there. A list of
+         what may load it, so that a new page is private until someone says otherwise. -->
     <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      // Never send the query or fragment: a password reset link carries a token there.
-      gtag('config', 'G-TD6TJXXNE9', { page_location: location.origin + location.pathname });
-
-      // Track signups as key events
-      window.trackSignup = function() {
-        gtag('event', 'sign_up', { method: 'email' });
-      };
-      // Track demo clicks
-      window.trackDemo = function() {
-        gtag('event', 'demo_start', { method: 'demo_key' });
-      };
+      if (/^\/(pricing\/?|docs\/?|agent\/[^/]+\/?)?$/.test(location.pathname)) {
+        window.dataLayer = window.dataLayer || [];
+        window.gtag = function () { dataLayer.push(arguments); };
+        gtag('js', new Date());
+        // Never send the query or fragment.
+        gtag('config', 'G-TD6TJXXNE9', { page_location: location.origin + location.pathname });
+        var tag = document.createElement('script');
+        tag.async = true;
+        tag.src = 'https://www.googletagmanager.com/gtag/js?id=G-TD6TJXXNE9';
+        document.head.appendChild(tag);
+      }
     </script>
   </head>
   <body>

@@ -35,7 +35,7 @@ const PROBLEMS = [
 ];
 
 const FEATURES = [
-  { icon: "⬡", label: "Birth Certificate", desc: "Permanent cryptographic ID from the moment of creation." },
+  { icon: "⬡", label: "Birth Certificate", desc: "Permanent registry ID from the moment of creation." },
   { icon: "⊟", label: "Policy Engine", desc: "Spending limits, restricted domains, allowed actions." },
   { icon: "◈", label: "Financial Passport", desc: "Every penny tracked. ROI proven. Value measured." },
   { icon: "⊠", label: "Legal Audit Trail", desc: "Tamper-proof. Signed. Defensible in court." },
@@ -46,7 +46,7 @@ const FEATURES = [
 const CODE = `const AIVIL = require('aivil')
 const aivil = new AIVIL({ apiKey: process.env.AIVIL_API_KEY })
 
-// Give your agent a verified identity
+// Register your agent
 const { agent } = await aivil.getOrCreate({
   name: "Procurement Agent",
   role: "Procurement Specialist",
@@ -176,7 +176,7 @@ function VerifySearch() {
           style={{ background: "#080c14", border: "1px solid rgba(201,168,76,0.3)", borderRadius: 4, color: "#dde4f0", padding: "12px 16px", fontSize: 13, fontFamily: "'JetBrains Mono',monospace", width: 260, outline: "none" }}
         />
         <button onClick={handleVerify} style={{ background: "#c9a84c", border: "none", borderRadius: 4, color: "#05080f", padding: "12px 24px", fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, cursor: "pointer" }}>
-          VERIFY →
+          LOOK UP →
         </button>
       </div>
       {error && <div style={{ fontSize: 11, color: "#ff4d6a", fontFamily: "'JetBrains Mono',monospace", marginTop: 8 }}>{error}</div>}
@@ -425,7 +425,7 @@ export default function Landing() {
         <div style={{ display: "flex", gap: 64, animation: "marquee 20s linear infinite", whiteSpace: "nowrap", width: "max-content" }}>
           {[...Array(8)].map((_, i) => (
             <div key={i} style={{ display: "flex", alignItems: "center", gap: 40 }}>
-              <span style={{ fontSize: 10, color: "#c9a84c", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 3 }}>✦ VERIFIED IDENTITY</span>
+              <span style={{ fontSize: 10, color: "#c9a84c", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 3 }}>✦ AGENT REGISTRY</span>
               <span style={{ fontSize: 10, color: "#3a4a6a", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 2 }}>OPEN SOURCE FOREVER</span>
               <span style={{ fontSize: 10, color: "#c9a84c", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 3 }}>✦ BUILT FOR HUMANITY</span>
               <span style={{ fontSize: 10, color: "#3a4a6a", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 2 }}>npm install aivil</span>
@@ -470,7 +470,7 @@ export default function Landing() {
             <span style={{ fontStyle: "italic", color: "#c9a84c" }}>for every agent.</span>
           </h2>
           <p style={{ fontSize: 16, color: "#6b7a9a", maxWidth: 560, lineHeight: 1.8, marginBottom: 64, fontWeight: 300 }}>
-            From the moment an agent is born to the day it retires — AIVIL records everything. Identity, actions, spending, trust. Permanent. Immutable. Verifiable by anyone.
+            From the moment an agent is born to the day it retires — AIVIL records everything. Identity, actions, spending, trust. Permanent. Immutable. Registry records are public.
           </p>
         </Reveal>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16 }}>
@@ -497,7 +497,7 @@ export default function Landing() {
             <div style={{ fontSize: 10, color: "#c9a84c", letterSpacing: 4, fontFamily: "'JetBrains Mono',monospace", marginBottom: 16 }}>GET STARTED</div>
             <h2 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: "clamp(32px,4vw,56px)", fontWeight: 300, marginBottom: 40 }}>
               Three lines of code.<br />
-              <span style={{ fontStyle: "italic", color: "#c9a84c" }}>Your agent is identified.</span>
+              <span style={{ fontStyle: "italic", color: "#c9a84c" }}>Your agent is registered.</span>
             </h2>
           </Reveal>
           <Reveal delay={0.2}>
@@ -530,16 +530,16 @@ export default function Landing() {
       {/* LIVE BOARD DEMO */}
       <LiveBoardDemo />
 
-      {/* VERIFY ANY AGENT */}
+      {/* LOOK UP ANY AGENT */}
       <section style={{ padding: "80px 48px", textAlign: "center", borderTop: "1px solid rgba(201,168,76,0.08)", background: "rgba(201,168,76,0.02)" }}>
         <div style={{ maxWidth: 600, margin: "0 auto" }}>
           <Reveal>
-            <div style={{ fontSize: 11, color: "#c9a84c", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 4, marginBottom: 16 }}>VERIFY ANY AGENT</div>
+            <div style={{ fontSize: 11, color: "#c9a84c", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 4, marginBottom: 16 }}>LOOK UP ANY AGENT</div>
             <h2 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 42, color: "#e2e8f0", fontWeight: 300, marginBottom: 12 }}>
-              Check if an agent is real.
+              Check if an agent is registered.
             </h2>
             <p style={{ fontSize: 15, color: "#6b7a9a", marginBottom: 36, lineHeight: 1.8 }}>
-              Enter any AIVIL agent ID to verify its identity, trust score, and authorization. No account needed.
+              Enter any AIVIL agent ID to see its registry record, status and trust score. No account needed.
             </p>
             <VerifySearch />
           </Reveal>
@@ -582,7 +582,7 @@ export default function Landing() {
           <div style={{ fontSize: 11, color: "#2a3a5a", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1 }}>© 2026 · MIT License · Open source forever</div>
         </div>
         <div style={{ fontSize: 12, color: "#2a3a5a", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1, textAlign: "right" }}>
-          Every agent. Verified. Accountable. Alive.
+          Every agent. Registered. Accountable. Alive.
         </div>
       </footer>
     </div>

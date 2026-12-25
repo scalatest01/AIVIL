@@ -192,11 +192,29 @@ const generateApiKey = (scope = "admin") => {
 
 const hashApiKey = (key) => crypto.createHash("sha256").update(key).digest("hex");
 
-// Safe domain matching — no regex, no ReDoS
+// Domain rules. The input is at most 253 characters and no pattern here backtracks badly.
+// The host name an action's domain refers to, however it is written: a bare name
+// or a URL, in any case, with trailing dots, a port, a path or a login. null if it
+// cannot be read as a host name.
+const { isIPv6 } = require("net");
+const hostOf = (value) => {
+  try {
+    // As a URL parser does: tabs and line breaks vanish, the ends are trimmed.
+    let text = value.replace(/[\t\r\n]/g, "").replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, "")
+      // Web schemes need no slashes, or take any number of either kind.
+      .replace(/^(?:(?:https?|wss?|ftp):[\/\\]*|[a-z][a-z0-9+-]*:[\/\\]{2,})/i, "");
+    // Whatever still looks like a scheme cannot be told from a host, so refuse it.
+    if (/^[^\/\\.?#@]*:[\/\\]/.test(text) || /^[^\/\\?#@]*:[\/\\]{2}/.test(text)) return null;
+    if (isIPv6(text)) text = `[${text}]`;
+    const host = new URL(`http://${text}`).hostname.replace(/\.+$/, "");
+    return /^([a-z0-9_-]+(\.[a-z0-9_-]+)*|\[[0-9a-f:.]+\])$/.test(host) ? host : null;
+  } catch { return null; }
+};
 const domainMatches = (pattern, domain) => {
-  if (!domain) return false;
-  if (pattern.startsWith("*.")) return domain.endsWith(pattern.slice(1));
-  return domain === pattern;
+  const host = domain ? hostOf(domain) : null;
+  if (!host) return false;
+  const rule = pattern.toLowerCase().replace(/\.+$/, "");
+  return rule.startsWith("*.") ? host.endsWith(rule.slice(1)) : host === rule;
 };
 
 // Money values must already be real numbers. Anything else is refused: turning a
@@ -870,6 +888,10 @@ const ruleBlock = (policy, action) => {
   // Universal blocks (hardcoded — cannot be overridden by policy)
   const universal = ["adult", "porn", "illegal", "piracy", "impersonate"].find((k) => desc.includes(k));
   if (universal) return block("UNIVERSAL_BLOCK", `Universal block: "${universal}" is prohibited for all agents.`);
+  // A domain that cannot be read cannot be checked, so it does not get through.
+  if (action.domain && policy.restricted_domains?.length && !hostOf(action.domain)) {
+    return block("INVALID_DOMAIN", "The domain is not a host name, so the domain rules cannot be checked.");
+  }
   if ((policy.restricted_domains || []).some((p) => domainMatches(p, action.domain))) {
     return block("RESTRICTED_DOMAIN", `Domain "${action.domain}" is restricted by policy.`);
   }
@@ -988,24 +1010,28 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
     if (!agent) return res.status(404).json({ error: "Agent not found" });
     if (agent.status !== "active") return inactiveVerdict(res, agent.id, agent.status);
 
-    // ── Optional ECDSA signature verification ──
+    // ── Optional ECDSA signature ──
+    // Unsigned actions are accepted, so a signature proves nothing about who else
+    // may act as this agent. One that is sent must check out, or the answer is no.
     let signatureStatus = "not_provided";
     if (action.agent_signature) {
-      if (!agent.public_key_jwk) {
-        signatureStatus = "no_key_on_file";
-      } else {
+      let ok = false;
+      if (agent.public_key_jwk) {
         try {
           const jwk = typeof agent.public_key_jwk === "string" ? JSON.parse(agent.public_key_jwk) : agent.public_key_jwk;
           const actionHash = await realHash({ agentId: agent.id, action: { ...action, agent_signature: undefined }, timestamp: action.signed_at });
-          const ok = await verifyAgentSignature(actionHash, action.agent_signature, jwk);
-          if (!ok) {
-            const tv = { status: "BLOCKED", reason: "Agent signature verification failed. Possible tampering.", flags: ["INVALID_SIGNATURE", "POSSIBLE_TAMPERING"], agent_id: agent.id, timestamp: new Date().toISOString(), signature_status: "failed" };
-            tv.signature = await signVerdict({ status: tv.status, agent_id: agent.id, timestamp: tv.timestamp, flags: tv.flags });
-            return res.json({ success: true, verdict: tv });
-          }
-          signatureStatus = "verified";
-        } catch { signatureStatus = "error"; }
+          ok = await verifyAgentSignature(actionHash, action.agent_signature, jwk);
+        } catch { ok = false; }
       }
+      if (!ok) {
+        const reason = agent.public_key_jwk
+          ? "Agent signature verification failed. Possible tampering."
+          : "A signature was sent, but this agent has no public key to check it with.";
+        const tv = { status: "BLOCKED", reason, flags: ["INVALID_SIGNATURE", "POSSIBLE_TAMPERING"], agent_id: agent.id, timestamp: new Date().toISOString(), signature_status: "failed" };
+        tv.signature = await signVerdict({ status: tv.status, agent_id: agent.id, timestamp: tv.timestamp, flags: tv.flags });
+        return res.json({ success: true, verdict: tv });
+      }
+      signatureStatus = "verified";
     }
 
     const timestamp = new Date().toISOString();
@@ -1278,7 +1304,8 @@ app.get("/verify/:agentId", async (req, res) => {
     .eq("id", req.params.agentId).single());
   if (!agent) return res.status(404).json({ verified: false, error: "Agent not found" });
   res.json({
-    verified: true, agent_id: agent.id, did: agent.did,
+    // "verified" means the record exists. Nothing here checks who is calling.
+    verified: true, identity_verified: false, agent_id: agent.id, did: agent.did,
     name: agent.name, role: agent.role, owner: agent.owner,
     status: agent.status, trust_score: agent.trust_score,
     born_at: agent.born_at, public_key: publicKeyText(agent.public_key),

@@ -351,7 +351,7 @@ module.exports = [
     const key = await h.server.signUp();
     const id = await h.server.newAgent(key);
     await h.goto(`/agent/${id}`);
-    await see(h, "VERIFIED IN AIVIL REGISTRY");
+    await see(h, "LISTED IN AIVIL REGISTRY");
     await h.shot("profile-real");
     await h.goto("/agent/AGT-MISSING1");
     await see(h, "Agent not found in AIVIL registry");
@@ -388,7 +388,7 @@ module.exports = [
     await h.shot("score0-security");
     const security = await text(h);
     await h.goto(`/agent/${ids[0]}`);
-    await see(h, "VERIFIED IN AIVIL REGISTRY");
+    await see(h, "LISTED IN AIVIL REGISTRY");
     await h.shot("score0-profile");
     assert.match(security, /HIGH RISK\s+1/i, "score 0 not counted as high risk");
     assert.doesNotMatch(await text(h), /\b70\b\s*TRUST/);

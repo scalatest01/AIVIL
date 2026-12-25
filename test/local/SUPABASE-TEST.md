@@ -1,5 +1,75 @@
 # Running `supabase-check.js`
 
+## The exact sequence
+
+From the repository folder, in PowerShell. Stop at the first failure.
+
+| # | Where | What | Passes when |
+|---|---|---|---|
+| 1 | this computer | `npm install --prefix test/local` | no errors |
+| 2 | this computer | `npm test --prefix test/local` | `0 failed` |
+| 3 | this computer | `npm run test:postgres --prefix test/local` | `0 failed` |
+| 4 | new test project A | `node test/local/supabase-check.js --init` (upgrade path: 001 to 006) | `COMPLETED`, 0 failed, 0 unverified |
+| 5 | new test project B | `node test/local/supabase-check.js --init --fresh` (`schema.sql`) | the same |
+| 6 | dashboard | delete projects A and B | |
+
+Then the real database, only after 4 and 5 pass and you decide to go ahead:
+
+- **A new, empty database** (the planned rebuild): run `schema.sql` once. Run no
+  migration.
+- **A database that already holds AIVIL tables:** back it up, find which
+  migrations it has had, and run the missing ones in number order, 001 to 006,
+  before deploying the new server. 002 to 006 have never run on a real project.
+
+## Step by step: checking migrations 005 and 006
+
+Nothing here touches a project that holds real data. If any step looks
+different from what is described, stop.
+
+1. **Check the machine.** `node -v` shows 24.16.0 or newer. In `test/local`, run
+   `npm install`, then `npm run test:postgres`. It must end with 0 failed.
+2. **Create a new Supabase project** in the dashboard, with a name that says it is
+   disposable, for example `aivil-test-delete-me`, and a new database password.
+   Add nothing to it. If your plan has no free slot, do not reuse or pause
+   another project to make room; decide that separately.
+3. **Download the CA certificate**: Database Settings, SSL Configuration. Save it
+   outside the repository.
+4. **Fill in the settings file** `.aivil-supabase-test.env` in your user folder
+   with the seven values below. Do not paste any of them into a chat.
+5. **Authorise the run.** If someone else runs it for you, name the project
+   reference and say it is disposable and may be written to.
+6. **Run the upgrade check** from the repository folder:
+
+       node test/local/supabase-check.js --init
+
+   It creates the old tables, then applies migrations 001 to 006, each twice, then
+   tests them.
+7. **Read the end of the output.** It passes only if it says `RUN STATE:
+   COMPLETED`, `0 failed` and `0 unverified`, and the exit code is 0.
+   For 005 and 006 these lines must say `PASS`:
+   - sign-off migration and approvals migration apply, and apply a second time
+   - only service_role may use the approval functions and tables
+   - an amount at the sign-off threshold is escalated and creates a request
+   - only the signed-in owner with the password can approve
+   - an altered action cannot use the approval
+   - 20 concurrent claims of one approval succeed exactly once
+   - a rejected request cannot be claimed
+   - revoking the key cancels its approval
+   - the approval history cannot be changed or removed
+   - anon and authenticated cannot call or read any of it
+8. **Keep the output**, then delete the project (see "Abandoning a project"
+   below; the same steps apply after a success).
+9. **Before launch, also run the fresh-install check** on a second new project,
+   with `--init --fresh`. It tests `schema.sql` alone, which is what a new
+   installation uses.
+
+Expiry is not exercised here, because it would mean waiting hours. The local
+tests cover it.
+
+**Going back:** after 001 and 005 have been followed by 006 they refuse to run
+again. No migration has a down script, so going back means keeping the tables and
+redeploying the old server, which this test does not cover.
+
 ## One disposable project per run
 
 Every run needs a new Supabase project that exists only for this test.

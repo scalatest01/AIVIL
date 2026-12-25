@@ -138,7 +138,7 @@ export default function DocsPage() {
               Build accountable<br/>AI agents.
             </h1>
             <p style={{ fontSize:15, color:C.textMid, lineHeight:1.8, maxWidth:600, marginBottom:24 }}>
-              AIVIL gives every AI agent a verified identity, a policy engine, and a tamper-proof audit trail. Open source. Production grade. Built for humanity.
+              AIVIL gives every AI agent a registered ID, a policy engine, and a tamper-proof audit trail. Open source. Production grade. Built for humanity.
             </p>
             <div style={{ display:"flex", gap:10 }}>
               <Badge label="v1.0.2" color={C.gold}/>
@@ -169,7 +169,7 @@ export default function DocsPage() {
 
 const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })
 
-// Create an agent with verified identity
+// Register an agent
 const { agent } = await aivil.createAgent({
   name: "Prometheus",
   role: "Procurement Specialist",
@@ -212,7 +212,7 @@ if (verdict.status === "BLOCKED") {
             <div style={{ background:"rgba(0,214,143,0.06)", border:`1px solid ${C.green}33`, borderRadius:8, padding:16, marginTop:16 }}>
               <div style={{ fontSize:11, color:C.green, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:6 }}>✓ THAT IS IT</div>
               <div style={{ fontSize:13, color:C.textMid, lineHeight:1.7 }}>
-                Your agent now has a verified cryptographic identity, a policy engine, and every decision is saved permanently to a tamper-proof audit trail.
+                Your agent is now registered, has a policy engine, and every decision is saved permanently to a tamper-proof audit trail.
               </div>
             </div>
           </Section>
@@ -273,10 +273,10 @@ if (verdict.status === "BLOCKED") {
             <MCPTool name="aivil_claim_approval" desc="Take an approval, once, for exactly the same action. Proceed only when proceed is true."/>
             <MCPTool name="aivil_report_execution" desc="Report executed or failed after a claim. Stored as the agent's word, not verified."/>
             <MCPTool name="aivil_get_or_create" desc="Find an existing agent by name or create it if it doesn't exist. Idempotent — safe to call every time."/>
-            <MCPTool name="aivil_create_agent" desc="Register a new agent with verified identity, cryptographic keypair, and birth certificate."/>
+            <MCPTool name="aivil_create_agent" desc="Register a new agent with an ID, DID and registration record."/>
             <MCPTool name="aivil_get_agent" desc="Get agent status, trust score, DID, policy, and birth certificate hash."/>
             <MCPTool name="aivil_audit_log" desc="Get recent audit decisions — APPROVED, ESCALATE, BLOCKED history."/>
-            <MCPTool name="aivil_verify_agent" desc="Publicly verify any agent. No API key needed."/>
+            <MCPTool name="aivil_verify_agent" desc="Look up any agent's public record. No API key needed."/>
             <MCPTool name="aivil_suspend_agent" desc="Suspend a rogue agent immediately. Blocks all further actions."/>
             <MCPTool name="aivil_update_policy" desc="Update the spending limit, sign-off threshold, blocked topics and enforcement mode."/>
 
@@ -630,15 +630,15 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
           </Section>
 
           {/* Sharing */}
-          <Section id="sharing" title="Sharing Agent Identity">
+          <Section id="sharing" title="Sharing the Registry Record">
             <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:20 }}>
-              Every audit verdict includes <code style={{ color:C.blue, fontFamily:"'JetBrains Mono',monospace" }}>agent_registry</code> — a public URL anyone can visit to verify your agent.
+              Every audit verdict includes <code style={{ color:C.blue, fontFamily:"'JetBrains Mono',monospace" }}>agent_registry</code> — a public URL showing the agent's registry record.
             </p>
 
             <div style={{ background:"rgba(0,214,143,0.06)", border:`1px solid ${C.green}33`, borderRadius:8, padding:16, marginBottom:20 }}>
               <div style={{ fontSize:11, color:C.green, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:6 }}>WHY THIS MATTERS</div>
               <div style={{ fontSize:13, color:C.textMid, lineHeight:1.8 }}>
-                When your agent contacts a third party — sending an email, making an API call, requesting a quote — that party needs to know the agent is real and authorized. The registry URL proves it. No AIVIL account needed to verify.
+                When your agent contacts a third party — sending an email, making an API call, requesting a quote — the registry URL shows that this agent ID is registered, and its status. It does not prove the sender is that agent or is authorized.
               </div>
             </div>
 
@@ -649,7 +649,7 @@ console.log(verdict.agent_registry)
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Include in agent emails</h3>
             <Code>{`const emailSignature = \`
   Prometheus | Procurement Agent · Acme Corp
-  Verified by AIVIL: \${verdict.agent_registry}
+  AIVIL registry record: \${verdict.agent_registry}
 \``}</Code>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Include in API request headers</h3>
@@ -657,7 +657,6 @@ console.log(verdict.agent_registry)
   headers: {
     "X-Agent-ID": agent.id,
     "X-Agent-Registry": verdict.agent_registry,
-    "X-Agent-Verdict": verdict.signature,
   }
 })`}</Code>
           </Section>
@@ -768,7 +767,7 @@ await aivil.reactivate("AGT-ID", "Reviewed and cleared")`}</Code>
             <Endpoint method="POST" path="/agents/:id/approvals/:approvalId/result" desc="Report executed or failed"/>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Verification</h3>
-            <Endpoint method="GET" path="/verify/:agentId" desc="Public verification (no auth needed)"/>
+            <Endpoint method="GET" path="/verify/:agentId" desc="Public registry lookup (no auth needed)"/>
             <Endpoint method="GET" path="/stats" desc="Usage statistics"/>
             <Endpoint method="POST" path="/webhooks/register" desc="Register a webhook"/>
             <Endpoint method="POST" path="/webhooks/rotate-secret" desc="Replace the webhook signing secret"/>
@@ -863,7 +862,7 @@ curl -X POST https://api.aivildev.com/agents/AGT-ID/audit \\
     }
   }'
 
-# Verify any agent (no auth needed)
+# Look up any agent (no auth needed)
 curl https://api.aivildev.com/verify/AGT-A3F8C2E1
 
 # Test MCP server

@@ -128,7 +128,7 @@ export default function AgentProfilePage() {
             <div style={{ display:"flex", justifyContent:"center", marginBottom:32 }}>
               <div style={{ background:"rgba(0,214,143,0.08)", border:`1px solid ${C.green}33`, borderRadius:20, padding:"8px 20px", display:"flex", alignItems:"center", gap:8 }}>
                 <div style={{ width:7, height:7, borderRadius:"50%", background:C.green, boxShadow:`0 0 8px ${C.green}` }}/>
-                <span style={{ fontSize:11, color:C.green, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2 }}>VERIFIED IN AIVIL REGISTRY</span>
+                <span style={{ fontSize:11, color:C.green, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2 }}>LISTED IN AIVIL REGISTRY</span>
               </div>
             </div>
 
@@ -167,7 +167,7 @@ export default function AgentProfilePage() {
                   <span style={{ fontSize:12, color:C.text }}>{fmt(agent.born_at)}</span>
                 </div>
                 <div style={{ background:C.surface, borderRadius:6, padding:"12px 14px" }}>
-                  <div style={{ fontSize:9, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:4 }}>VERIFIED AT</div>
+                  <div style={{ fontSize:9, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:4 }}>CHECKED AT</div>
                   <span style={{ fontSize:12, color:C.text }}>{fmt(agent.verified_at)}</span>
                 </div>
               </div>
@@ -206,13 +206,13 @@ export default function AgentProfilePage() {
                 {agent.birth_hash || "—"}
               </div>
               <div style={{ fontSize:11, color:C.textDim, marginTop:8, lineHeight:1.6 }}>
-                This SHA-256 hash proves the agent's identity has not been tampered with since registration.
+                SHA-256 hash of the registration details, recorded at registration.
               </div>
             </div>
 
             {/* Verify yourself */}
             <div style={{ background:C.goldDim, border:`1px solid ${C.gold}22`, borderRadius:10, padding:20, marginBottom:24 }}>
-              <div style={{ fontSize:11, color:C.gold, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:8 }}>VERIFY THIS AGENT YOURSELF</div>
+              <div style={{ fontSize:11, color:C.gold, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:8 }}>FETCH THIS RECORD YOURSELF</div>
               <div style={{ background:C.bg, borderRadius:6, padding:"12px 14px", fontSize:11, color:C.textMid, fontFamily:"'JetBrains Mono',monospace", lineHeight:2, marginBottom:12 }}>
                 <span style={{ color:C.blue }}>curl</span> https://api.aivildev.com/verify/{agent.agent_id}
               </div>
@@ -224,7 +224,7 @@ export default function AgentProfilePage() {
             {/* Footer */}
             <div style={{ textAlign:"center", padding:"16px 0", borderTop:`1px solid ${C.border}` }}>
               <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", marginBottom:8 }}>
-                Verified by AIVIL Registry · {fmt(agent.verified_at)}
+                Listed in AIVIL Registry · {fmt(agent.verified_at)}
               </div>
               <a href="/" style={{ fontSize:11, color:C.gold, fontFamily:"'JetBrains Mono',monospace", textDecoration:"none" }}>
                 aivildev.com

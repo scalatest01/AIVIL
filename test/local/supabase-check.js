@@ -93,10 +93,17 @@ const SIGNATURE = "public.record_audit(uuid,text,jsonb,numeric,jsonb,timestamptz
 const ROTATE_SIGNATURE = "public.rotate_agent_key(uuid,text,uuid,text,text)";
 const ROTATE_ADMIN_SIGNATURE = "public.rotate_admin_key(uuid,uuid,text,text)";
 const TABLES = ["developers", "api_keys", "agents", "audit_log", "policy_history"];
+const APPROVAL_TABLES = ["approval_requests", "approval_events"];
+// Everything migration 006 adds that the API roles must not be able to call.
+const APPROVAL_FUNCTIONS = [
+  "public.approval_event(uuid,text,text,text,jsonb)", "public.approval_held(text,uuid)", "public.expire_approvals(uuid)",
+  "public.decide_approval(uuid,uuid,boolean)", "public.claim_approval(uuid,text,uuid,uuid,text,text,numeric,text)",
+  "public.report_execution(uuid,text,uuid,uuid,text,text)",
+];
 
 // Counts only; no row contents.
 const finalState = async () => {
-  const counts = await query(`select ${[...TABLES.map((t) => `public.${t}`), "auth.users", "storage.objects"]
+  const counts = await query(`select ${[...[...TABLES, ...APPROVAL_TABLES].map((t) => `public.${t}`), "auth.users", "storage.objects"]
     .map((t) => `to_regclass('${t}') is not null as "has ${t}"`).join(", ")}`);
   const state = {};
   for (const [key, present] of Object.entries(counts[0])) {
@@ -458,6 +465,98 @@ async function main(cfg) {
       assert.equal((await call("GET", "/agents", next.body.api_key)).status, 401);
     });
 
+    // Migrations 005 and 006: the threshold, and a person's approval.
+    await check("only service_role may use the approval functions and tables", async () => {
+      for (const signature of APPROVAL_FUNCTIONS) {
+        const [fn] = await query(`select has_function_privilege('anon', '${signature}', 'execute') as anon,
+          has_function_privilege('authenticated', '${signature}', 'execute') as authenticated,
+          has_function_privilege('service_role', '${signature}', 'execute') as service_role`);
+        assert.deepEqual([fn.anon, fn.authenticated, fn.service_role], [false, false, true], signature);
+      }
+      for (const table of APPROVAL_TABLES) {
+        const [t] = await query(`select relrowsecurity as rls, has_table_privilege('anon', oid, 'select,insert,update,delete') as anon,
+          has_table_privilege('authenticated', oid, 'select,insert,update,delete') as authenticated,
+          has_table_privilege('service_role', oid, 'delete,truncate') as service_can_erase
+          from pg_class where oid = 'public.${table}'::regclass`);
+        assert.deepEqual([t.rls, t.anon, t.authenticated, t.service_can_erase], [true, false, false, false], table);
+      }
+    });
+
+    const action = (amount, description) => ({ type: "purchase", amount, domain: "vendor.com", description });
+    let approver, session, askKey, askKeyId, requestId;
+    const claim = (id, sent) => call("POST", `/agents/${approver}/approvals/${id}/claim`, askKey, { action: sent });
+    const approve = (id, password = a.password, who = session) => call("POST", `/approvals/${id}/approve`, who, { password });
+    const escalate = async (sent) => {
+      const r = await call("POST", `/agents/${approver}/audit`, askKey, { action: sent });
+      assert.equal(r.body?.verdict?.status, "ESCALATE", r.text);
+      assert.ok(r.body.verdict.approval_id, `no approval_id: ${r.text}`);
+      return r.body.verdict.approval_id;
+    };
+    const spentBy = async (id) => Number((await state(id)).agent.spent_today);
+
+    await check("an amount at the sign-off threshold is escalated and creates a request", async () => {
+      const made = await call("POST", "/agents", a.key, {
+        name: "Approver", role: "r", owner: "o",
+        policy: { spending_limit: 100, requires_human_signoff_over: 50, rogue_detection: "manual" },
+      });
+      assert.equal(made.status, 200, made.text);
+      approver = made.body.agent.id;
+      const key = await call("POST", `/agents/${approver}/keys`, a.key, { name: "check" });
+      redactor.add(key.body?.api_key);
+      assert.equal(key.status, 200, key.text);
+      [askKey, askKeyId] = [key.body.api_key, key.body.key.id];
+      requestId = await escalate(action(50, "Chairs"));
+      assert.equal(await spentBy(approver), 0);
+    });
+    await check("only the signed-in owner with the password can approve", async () => {
+      const login = await call("POST", "/auth/login", null, { email: a.email, password: a.password });
+      redactor.add(login.body?.token);
+      assert.equal(login.status, 200, login.text);
+      session = login.body.token;
+      assert.equal((await claim(requestId, action(50, "Chairs"))).body?.code, "NOT_APPROVED");
+      for (const key of [a.key, askKey]) assert.equal((await approve(requestId, a.password, key)).status, 403);
+      assert.equal((await approve(requestId, "wrong-password")).status, 403);
+      const ok = await approve(requestId);
+      assert.equal(ok.body?.status, "approved", ok.text);
+    });
+    await check("an altered action cannot use the approval", async () => {
+      const r = await claim(requestId, action(60, "Chairs"));
+      assert.equal(r.body?.code, "MISMATCH", r.text);
+      assert.equal(await spentBy(approver), 0);
+    });
+    await check("20 concurrent claims of one approval succeed exactly once", async () => {
+      await psql(`create or replace function public.aivil_check_slow() returns trigger language plpgsql as 'begin perform pg_sleep(0.1); return new; end';
+        create trigger aivil_check before update on public.agents for each row when (new.id = '${approver}') execute function public.aivil_check_slow();`);
+      let results;
+      try { results = await Promise.all(Array.from({ length: 20 }, () => claim(requestId, action(50, "Chairs")))); }
+      finally { await drop(); }
+      assert.equal(results.filter((r) => r.body?.claimed === true).length, 1, results.map((r) => r.body?.code || r.status).join(" "));
+      assert.equal(await spentBy(approver), 50);
+      const done = await call("POST", `/agents/${approver}/approvals/${requestId}/result`, askKey, { outcome: "executed" });
+      assert.equal(done.body?.status, "reported_executed", done.text);
+    });
+    await check("a rejected request cannot be claimed", async () => {
+      // 50 is spent; 50 more is still inside the limit of 100.
+      const id = await escalate(action(50, "Desks"));
+      assert.equal((await call("POST", `/approvals/${id}/reject`, session, {})).status, 200);
+      assert.equal((await claim(id, action(50, "Desks"))).body?.code, "REJECTED");
+    });
+    await check("revoking the key cancels its approval", async () => {
+      const id = await escalate(action(50, "Lamps"));
+      assert.equal((await approve(id)).status, 200);
+      assert.equal((await call("POST", `/agents/${approver}/keys/${askKeyId}/revoke`, a.key, {})).status, 200);
+      assert.equal((await claim(id, action(50, "Lamps"))).status, 401);
+      const [row] = await query(`select state from public.approval_requests where id = '${id}'`);
+      assert.equal(row.state, "cancelled");
+      assert.equal(await spentBy(approver), 50);
+    });
+    await check("the approval history cannot be changed or removed", async () => {
+      for (const sql of ["update public.approval_events set event = 'x'", "delete from public.approval_events",
+        "delete from public.approval_requests", "update public.approval_requests set action_amount = 1"]) {
+        await assert.rejects(psql(sql), /append-only|never deleted|cannot be changed/, sql);
+      }
+    });
+
     // A refusal counts only if PostgreSQL itself says "permission denied".
     const anon = cfg.TEST_ANON_KEY;
     const base = target.apiUrl;
@@ -517,6 +616,31 @@ async function main(cfg) {
         if (verdict !== "denied") throw new Unverified(`${describe(res.status, text)} does not prove permission was refused`);
         return describe(res.status, text);
       });
+      for (const fn of ["decide_approval", "claim_approval"]) {
+        await check(`${who} cannot call ${fn}`, async () => {
+          signedIn();
+          const args = fn === "decide_approval" ? { p_developer_id: a.id, p_request_id: requestId, p_approve: true }
+            : { p_developer_id: a.id, p_agent_id: approver, p_key_id: askKeyId, p_request_id: requestId, p_type: "purchase", p_domain: "vendor.com", p_amount: 50, p_description: "Chairs" };
+          const res = await fetch(`${base}/rest/v1/rpc/${fn}`, { method: "POST", headers, body: JSON.stringify(args) });
+          const text = await res.text();
+          const verdict = safety.classifyDenial(res.status, text);
+          assert.notEqual(verdict, "allowed", `the call was accepted: ${text}`);
+          if (verdict !== "denied") throw new Unverified(`${describe(res.status, text)} does not prove permission was refused`);
+          return describe(res.status, text);
+        });
+      }
+      for (const table of APPROVAL_TABLES) {
+        await check(`${who} cannot read ${table}`, async () => {
+          signedIn();
+          const res = await fetch(`${base}/rest/v1/${table}?select=id`, { headers });
+          const text = await res.text();
+          const verdict = safety.classifyDenial(res.status, text);
+          if (res.status === 200 && text === "[]") return "no rows visible";
+          assert.notEqual(verdict, "allowed", `rows were returned: ${text}`);
+          if (verdict !== "denied") throw new Unverified(`${describe(res.status, text)} does not prove access was refused`);
+          return describe(res.status, text);
+        });
+      }
       await check(`${who} cannot read agents`, async () => {
         signedIn();
         const res = await fetch(`${base}/rest/v1/agents?select=id`, { headers });
