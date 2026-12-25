@@ -17,6 +17,7 @@ export default function ResetPasswordPage() {
   const [success, setSuccess] = useState(false);
   const [token, setToken] = useState("");
   const [validToken, setValidToken] = useState(false);
+  const [linkRefused, setLinkRefused] = useState(false);
 
   useEffect(() => {
     // Extract token from URL hash
@@ -33,8 +34,10 @@ export default function ResetPasswordPage() {
   }, []);
 
   const handleReset = async () => {
+    if (loading) return;
     if (!password) { setError("Password required"); return; }
     if (password.length < 8) { setError("Password must be at least 8 characters"); return; }
+    if (password.length > 128) { setError("Password must be at most 128 characters"); return; }
     if (password !== confirm) { setError("Passwords do not match"); return; }
 
     setLoading(true); setError("");
@@ -51,6 +54,7 @@ export default function ResetPasswordPage() {
 
       if (!res.ok) {
         setError(data.error || "Failed to reset password");
+        setLinkRefused(res.status === 401 || res.status === 403);
         return;
       }
 
@@ -88,7 +92,7 @@ export default function ResetPasswordPage() {
               This reset link is invalid or has expired.<br/>
               Reset links expire after 1 hour.
             </div>
-            <a href="/signup" style={{ color: C.gold, fontSize: 11, fontFamily: "'JetBrains Mono',monospace", textDecoration: "none" }}>
+            <a href="/signup#forgot" style={{ color: C.gold, fontSize: 11, fontFamily: "'JetBrains Mono',monospace", textDecoration: "none" }}>
               Request a new reset link →
             </a>
           </div>
@@ -142,6 +146,11 @@ export default function ResetPasswordPage() {
               <div style={{ background: "rgba(255,59,92,0.08)", border: "1px solid rgba(255,59,92,0.2)", borderRadius: 4, padding: "10px 14px", marginBottom: 16, fontSize: 12, color: C.red, fontFamily: "'JetBrains Mono',monospace" }}>
                 {error}
               </div>
+            )}
+            {linkRefused && (
+              <a href="/signup#forgot" style={{ display: "block", textAlign: "center", color: C.gold, fontSize: 11, fontFamily: "'JetBrains Mono',monospace", marginBottom: 16 }}>
+                Request a new reset link →
+              </a>
             )}
 
             <button onClick={handleReset} disabled={loading} style={{ width: "100%", background: loading ? C.border : C.gold, border: "none", borderRadius: 5, color: loading ? C.textDim : C.bg, padding: "12px", cursor: loading ? "not-allowed" : "pointer", fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700 }}>

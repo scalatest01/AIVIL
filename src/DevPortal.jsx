@@ -10,7 +10,8 @@ const C = {
 };
 
 export default function DevPortal() {
-  const [mode, setMode] = useState("login");
+  // "/signup#register" and "/signup#forgot" open those forms directly.
+  const [mode, setMode] = useState(() => ({ "#register": "register", "#forgot": "forgot" })[window.location.hash] || "login");
   const [form, setForm] = useState({ email:"", password:"", name:"", company:"" });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -20,10 +21,12 @@ export default function DevPortal() {
   const reset = (m) => { setMode(m); setError(""); };
 
   const handleRegister = async () => {
+    if (loading) return; // Enter pressed again while the request is on its way
     if (!form.email || !form.name) {
       setError("Name and email are required");
       return;
     }
+    if (!/^\S+@\S+\.\S+$/.test(form.email)) { setError("Enter a valid email address"); return; }
     setLoading(true); setError("");
     try {
       const res = await fetch(`${API}/auth/register`, {
@@ -40,6 +43,7 @@ export default function DevPortal() {
   };
 
   const handleLogin = async () => {
+    if (loading) return;
     if (!form.email || !form.password) {
       setError("Email and password required");
       return;
@@ -61,6 +65,7 @@ export default function DevPortal() {
   };
 
   const handleForgotPassword = async () => {
+    if (loading) return;
     if (!form.email) { setError("Email required"); return; }
     setLoading(true); setError("");
     try {
@@ -213,7 +218,7 @@ export default function DevPortal() {
               <div style={{ fontSize: 12, color: C.textMid, fontFamily: "'JetBrains Mono',monospace" }}>{result.developer?.email}</div>
             </div>
             <div style={{ display: "flex", gap: 10 }}>
-              <a href="https://aivildev.com/app" style={{ flex: 1, background: C.gold, border: "none", borderRadius: 5, color: C.bg, padding: "11px", fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, textAlign: "center", textDecoration: "none" }}>
+              <a href="/app" onClick={() => sessionStorage.removeItem("aivil_demo")} style={{ flex: 1, background: C.gold, border: "none", borderRadius: 5, color: C.bg, padding: "11px", fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, textAlign: "center", textDecoration: "none" }}>
                 OPEN DASHBOARD →
               </a>
               <button onClick={() => { setMode("login"); setResult(null); setForm({ email:"", password:"", name:"", company:"" }); }} style={{ background: "transparent", border: `1px solid ${C.border}`, borderRadius: 5, color: C.textDim, padding: "11px 20px", cursor: "pointer", fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace" }}>

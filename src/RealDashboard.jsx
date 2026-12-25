@@ -82,8 +82,10 @@ const StatCard = ({ label, value, sub, color }) => (
   </div>
 );
 
+const trustOf = (agent) => agent.trust_score ?? 70;
+
 const ScoreRing = ({ score, size=52 }) => {
-  const color = getRogueColor(score);
+  const color = getRogueColor(100 - score);
   const r=18, circ=2*Math.PI*r, dash=(Math.min(score,100)/100)*circ;
   return (
     <div style={{ position:"relative", width:size, height:size, flexShrink:0 }}>
@@ -113,7 +115,7 @@ const TagInput = ({ value=[], onChange, color=C.green, placeholder="" }) => {
         ))}
       </div>
       <div style={{ display:"flex", gap:6 }}>
-        <input value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&add()} placeholder={placeholder}
+        <input value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&add()} onBlur={add} placeholder={placeholder}
           style={{ flex:1, background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:11, padding:"6px 10px", fontFamily:"'JetBrains Mono',monospace" }}/>
         <button onClick={add} style={{ background:"#1a2540", border:`1px solid ${C.border}`, borderRadius:4, color:C.textDim, padding:"0 10px", cursor:"pointer", fontSize:10, fontFamily:"'JetBrains Mono',monospace" }}>ADD</button>
       </div>
@@ -123,14 +125,14 @@ const TagInput = ({ value=[], onChange, color=C.green, placeholder="" }) => {
 
 // ─── ROGUE ALERT BANNER ───────────────────────────────────────────────────────
 function RogueAlert({ agents, onReview }) {
-  const rogues = agents.filter(a => a.status === "suspended" && a.rogue_score >= 91);
+  const rogues = agents.filter(a => a.status === "suspended" && trustOf(a) <= 9);
   if(rogues.length === 0) return null;
   return (
     <div style={{ background:"rgba(255,59,92,0.08)", border:`1px solid ${C.red}44`, borderRadius:8, padding:"14px 20px", marginBottom:20, display:"flex", alignItems:"center", justifyContent:"space-between" }}>
       <div style={{ display:"flex", alignItems:"center", gap:12 }}>
         <span style={{ fontSize:18 }}>🚨</span>
         <div>
-          <div style={{ fontSize:12, color:C.red, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:2 }}>ROGUE AGENT DETECTED — SUSPENDED AUTOMATICALLY</div>
+          <div style={{ fontSize:12, color:C.red, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:2 }}>ROGUE AGENT DETECTED — SUSPENDED</div>
           <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>
             {rogues.map(a => a.name).join(", ")} — Human review required before reactivation
           </div>
@@ -165,7 +167,7 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
   const inp = (key, label, type="text", ph="") => (
     <div style={{ marginBottom:14 }}>
       <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:5 }}>{label}</div>
-      <input type={type} value={form[key]||""} onChange={e=>up(key,type==="number"?parseFloat(e.target.value)||0:e.target.value)} placeholder={ph}
+      <input type={type} value={form[key]??""} onChange={e=>up(key,type==="number"&&e.target.value!==""?parseFloat(e.target.value):e.target.value)} placeholder={ph}
         style={{ width:"100%", background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"8px 12px", fontFamily:"'JetBrains Mono',monospace" }}/>
     </div>
   );
@@ -185,12 +187,12 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
         name:form.name, role:form.role, owner:form.owner,
         purpose:form.purpose, jurisdiction:form.jurisdiction,
         policy:{
-          spending_limit:form.spending_limit,
-          requires_human_signoff_over:form.requires_human_signoff_over,
+          spending_limit:Number(form.spending_limit),
+          requires_human_signoff_over:Number(form.requires_human_signoff_over),
           allowed_topics:form.allowed_topics,
           blocked_topics:form.blocked_topics,
           allowed_actions:form.allowed_actions,
-          max_requests_per_hour:form.max_requests_per_hour,
+          max_requests_per_hour:Number(form.max_requests_per_hour),
           enforcement_mode:form.enforcement_mode,
           rogue_detection:form.rogue_detection,
         }
@@ -389,7 +391,8 @@ function OverviewScreen({ agents, auditLogs, developer, setActive }) {
   const active = agents.filter(a=>a.status==="active").length;
   const totalSpent = agents.reduce((s,a)=>s+parseFloat(a.spent_lifetime||0),0);
   const totalAudits = agents.reduce((s,a)=>s+a.approved_count+a.blocked_count+a.escalated_count,0);
-  const blocked = auditLogs.filter(l=>l.verdict==="BLOCKED").length;
+  const today = new Date().toDateString();
+  const blocked = auditLogs.filter(l=>l.verdict==="BLOCKED" && new Date(l.created_at).toDateString()===today).length;
   const recent = auditLogs.slice(0,8);
 
   return (
@@ -439,7 +442,7 @@ function OverviewScreen({ agents, auditLogs, developer, setActive }) {
             </div>
           ) : agents.slice(0,5).map((agent,i)=>(
             <div key={agent.id} style={{ display:"flex", alignItems:"center", gap:12, padding:"12px 18px", borderBottom:i<Math.min(agents.length,5)-1?`1px solid ${C.border}`:"none" }}>
-              <ScoreRing score={agent.trust_score||70} size={36}/>
+              <ScoreRing score={trustOf(agent)} size={36}/>
               <div style={{ flex:1 }}>
                 <div style={{ fontSize:12, color:C.text, fontFamily:"'Playfair Display',serif" }}>{agent.name}</div>
                 <div style={{ fontSize:9, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>{agent.id} · {agent.role}</div>
@@ -482,7 +485,7 @@ function PolicyEditor({ agent, apiKey, onClose, onSaved }) {
       <input
         type={type}
         value={form[key]}
-        onChange={e => up(key, type === "number" ? parseFloat(e.target.value) || 0 : e.target.value)}
+        onChange={e => up(key, type === "number" && e.target.value !== "" ? parseFloat(e.target.value) : e.target.value)}
         style={{ width: "100%", background: C.bg, border: `1px solid ${C.border}`, borderRadius: 4, outline: "none", color: C.text, fontSize: 12, padding: "8px 12px", fontFamily: "'JetBrains Mono',monospace" }}
       />
     </div>
@@ -492,12 +495,7 @@ function PolicyEditor({ agent, apiKey, onClose, onSaved }) {
     if (locked) return;
     setSaving(true); setError("");
     try {
-      const res = await fetch(`https://api.aivildev.com/agents/${agent.id}/policy`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
-        body: JSON.stringify({ policy: form, change_reason: "Updated via dashboard" }),
-      });
-      const data = await res.json();
+      const data = await api("PATCH", `/agents/${agent.id}/policy`, { policy: { ...form, spending_limit: Number(form.spending_limit), requires_human_signoff_over: Number(form.requires_human_signoff_over), max_requests_per_hour: Number(form.max_requests_per_hour) }, change_reason: "Updated via dashboard" }, apiKey);
       if (data.error) { setError(data.error); return; }
       setSuccess(true);
       setTimeout(() => { onSaved(); onClose(); }, 1500);
@@ -817,10 +815,11 @@ function AgentsScreen({ agents, apiKey, onRefresh, setActive }) {
   };
 
   const handleAction = async (agentId, action, reason="") => {
+    if(actionLoading) return;
     setActionLoading(agentId+action); setActionError("");
     const problem = await send(`/agents/${agentId}/${action}`, { reason }, apiKey);
     if(problem) setActionError(`Could not ${action} the agent: ${problem}`);
-    onRefresh(); setActionLoading("");
+    await onRefresh(); setActionLoading("");
   };
 
   if(newAgent) return (
@@ -862,7 +861,7 @@ function AgentsScreen({ agents, apiKey, onRefresh, setActive }) {
           {agents.map(agent=>(
             <div key={agent.id} style={{ background:C.card, border:`1px solid ${agent.status==="suspended"?C.red+"44":C.border}`, borderRadius:8, padding:"18px 20px" }}>
               <div style={{ display:"flex", alignItems:"center", gap:14 }}>
-                <ScoreRing score={agent.trust_score||70} size={52}/>
+                <ScoreRing score={trustOf(agent)} size={52}/>
                 <div style={{ flex:1 }}>
                   <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:4 }}>
                     <span style={{ fontFamily:"'Playfair Display',serif", fontSize:18, color:C.text }}>{agent.name}</span>
@@ -942,6 +941,7 @@ function AgentsScreen({ agents, apiKey, onRefresh, setActive }) {
             </div>
             <div style={{ display:"flex", gap:10 }}>
               <button
+                disabled={!!actionLoading}
                 onClick={async () => {
                   await handleAction(confirmRetire.id, "retire", "Retired by developer");
                   setConfirmRetire(null);
@@ -1001,15 +1001,17 @@ function AuditScreen({ auditLogs }) {
 // ─── SECURITY SCREEN ──────────────────────────────────────────────────────────
 function SecurityScreen({ agents, auditLogs, apiKey, onRefresh }) {
   const suspended = agents.filter(a=>a.status==="suspended");
-  const highRisk = agents.filter(a=>(a.trust_score||70)<40);
-  const watching = agents.filter(a=>(a.trust_score||70)<70&&a.status==="active");
+  const highRisk = agents.filter(a=>trustOf(a)<40);
+  const watching = agents.filter(a=>trustOf(a)<70&&a.status==="active");
 
   const [actionError, setActionError] = useState("");
+  const [busy, setBusy] = useState(false);
   const handleReactivate = async (agentId) => {
-    setActionError("");
+    if(busy) return;
+    setBusy(true); setActionError("");
     const problem = await send(`/agents/${agentId}/reactivate`, { reason:"Manual review completed" }, apiKey);
     if(problem) setActionError(`Could not reactivate the agent: ${problem}`);
-    onRefresh();
+    await onRefresh(); setBusy(false);
   };
 
   return (
@@ -1029,13 +1031,13 @@ function SecurityScreen({ agents, auditLogs, apiKey, onRefresh }) {
           <div style={{ fontSize:11, color:C.red, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:16 }}>🚨 SUSPENDED — HUMAN REVIEW REQUIRED</div>
           {suspended.map(agent=>(
             <div key={agent.id} style={{ display:"flex", alignItems:"center", gap:14, padding:"14px 0", borderBottom:`1px solid ${C.red}22` }}>
-              <ScoreRing score={agent.trust_score||0} size={48}/>
+              <ScoreRing score={trustOf(agent)} size={48}/>
               <div style={{ flex:1 }}>
                 <div style={{ fontSize:14, color:C.text, fontFamily:"'Playfair Display',serif", marginBottom:4 }}>{agent.name}</div>
                 <div style={{ fontSize:10, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>{agent.id} · {agent.role}</div>
-                <div style={{ fontSize:10, color:C.red, fontFamily:"'JetBrains Mono',monospace", marginTop:4 }}>Trust score: {agent.trust_score||0} · Blocked: {agent.blocked_count||0} times · Suspended automatically</div>
+                <div style={{ fontSize:10, color:C.red, fontFamily:"'JetBrains Mono',monospace", marginTop:4 }}>Trust score: {trustOf(agent)} · Blocked: {agent.blocked_count||0} times</div>
               </div>
-              <button onClick={()=>handleReactivate(agent.id)} style={{ background:"rgba(0,214,143,0.1)", border:`1px solid ${C.green}44`, borderRadius:4, color:C.green, padding:"8px 14px", cursor:"pointer", fontSize:9, letterSpacing:1, fontFamily:"'JetBrains Mono',monospace" }}>REACTIVATE</button>
+              <button disabled={busy} onClick={()=>handleReactivate(agent.id)} style={{ background:"rgba(0,214,143,0.1)", border:`1px solid ${C.green}44`, borderRadius:4, color:C.green, padding:"8px 14px", cursor:"pointer", fontSize:9, letterSpacing:1, fontFamily:"'JetBrains Mono',monospace" }}>REACTIVATE</button>
             </div>
           ))}
         </div>
@@ -1046,7 +1048,7 @@ function SecurityScreen({ agents, auditLogs, apiKey, onRefresh }) {
         </div>
         {agents.map((agent,i)=>(
           <div key={agent.id} style={{ display:"flex", alignItems:"center", gap:14, padding:"14px 18px", borderBottom:i<agents.length-1?`1px solid ${C.border}`:"none" }}>
-            <ScoreRing score={agent.trust_score||70} size={44}/>
+            <ScoreRing score={trustOf(agent)} size={44}/>
             <div style={{ flex:1 }}>
               <div style={{ fontSize:13, color:C.text, marginBottom:2 }}>{agent.name}</div>
               <div style={{ fontSize:9, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>{agent.id} · {agent.policy?.enforcement_mode||"balanced"} mode</div>
@@ -1056,7 +1058,7 @@ function SecurityScreen({ agents, auditLogs, apiKey, onRefresh }) {
                 <div style={{ fontSize:9, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>Approved: {agent.approved_count||0}</div>
                 <div style={{ fontSize:9, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>Blocked: {agent.blocked_count||0}</div>
               </div>
-              <Badge label={getRogueLabel(100-(agent.trust_score||70))} color={getRogueColor(100-(agent.trust_score||70))}/>
+              <Badge label={getRogueLabel(100-trustOf(agent))} color={getRogueColor(100-trustOf(agent))}/>
             </div>
           </div>
         ))}
@@ -1071,7 +1073,9 @@ function SecurityScreen({ agents, auditLogs, apiKey, onRefresh }) {
 // ─── SETTINGS SCREEN ──────────────────────────────────────────────────────────
 function SettingsScreen({ developer, apiKey, onLogout }) {
   const [pwMsg, setPwMsg] = useState("");
+  const sending = pwMsg === "Sending…";
   const sendReset = async () => {
+    if(sending) return;
     setPwMsg("Sending…");
     const problem = await send("/auth/reset-password", { email: developer.email });
     setPwMsg(problem || `A reset link has been sent to ${developer.email}.`);
@@ -1117,9 +1121,9 @@ function SettingsScreen({ developer, apiKey, onLogout }) {
         <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:24 }}>
           <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:16 }}>PASSWORD</div>
           {developer?.email ? (
-            <button onClick={sendReset} style={{ background:C.goldDim, border:`1px solid ${C.gold}44`, borderRadius:4, color:C.gold, padding:"8px 16px", cursor:"pointer", fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace" }}>EMAIL ME A RESET LINK</button>
+            <button onClick={sendReset} disabled={sending} style={{ background:C.goldDim, border:`1px solid ${C.gold}44`, borderRadius:4, color:C.gold, padding:"8px 16px", cursor:"pointer", fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace" }}>EMAIL ME A RESET LINK</button>
           ) : (
-            <a href="/signup" style={{ fontSize:11, color:C.gold }}>Reset it from the sign-in page</a>
+            <a href="/signup#forgot" style={{ fontSize:11, color:C.gold }}>Reset it from the sign-in page</a>
           )}
           {pwMsg && <div style={{ fontSize:11, color:C.textMid, fontFamily:"'JetBrains Mono',monospace", marginTop:10 }}>{pwMsg}</div>}
         </div>
@@ -1142,13 +1146,17 @@ function LiveScreen({ agents, apiKey }) {
   const [filter, setFilter] = useState("ALL");
   const pollRef = useRef(null);
   const lastFetch = useRef(0);
+  const shown = useRef(selectedAgentId);
+  shown.current = selectedAgentId;
 
   const VCOL = { APPROVED: C.green, ESCALATE: C.amber, BLOCKED: C.red };
 
   const fetchAudits = async () => {
-    if (!selectedAgentId || !apiKey) return;
+    if (!selectedAgentId || !apiKey) { setLoading(false); return; }
+    const stale = () => shown.current !== selectedAgentId;
     try {
       const data = await api("GET", `/agents/${selectedAgentId}/audit?limit=30`, null, apiKey);
+      if (stale()) return;
       if (data.error) { setFeedError(data.error); return; }
       setFeedError("");
       const list = (data.logs || data.audits || [])
@@ -1156,8 +1164,8 @@ function LiveScreen({ agents, apiKey }) {
         .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
       setAudits(list);
       lastFetch.current = Date.now();
-    } catch(e) { setFeedError("Could not reach AIVIL."); }
-    finally { setLoading(false); }
+    } catch(e) { if (!stale()) setFeedError("Could not reach AIVIL."); }
+    finally { if (!stale()) setLoading(false); }
   };
 
   useEffect(() => {
@@ -1221,7 +1229,7 @@ function LiveScreen({ agents, apiKey }) {
       <div style={{ display:"grid", gap:8 }}>
         {loading && audits.length===0 ? (
           <div style={{ padding:"40px", textAlign:"center", fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>Loading…</div>
-        ) : filtered.length===0 ? (
+        ) : feedError && audits.length===0 ? null : filtered.length===0 ? (
           <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:"40px", textAlign:"center", fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>
             {audits.length===0 ? "No audit decisions yet. Run an action with your agent." : `No ${filter} decisions.`}
           </div>
@@ -1335,12 +1343,13 @@ export default function RealDashboard() {
   const [loginLoading, setLoginLoading] = useState(false);
   const [manageKeys, setManageKeys] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     const signOut = () => {
       if(!sessionStorage.getItem("aivil_key")) return;
       sessionStorage.removeItem("aivil_key");
-      setApiKey(""); setDeveloper(null); setAgents([]); setAuditLogs([]);
+      setApiKey(""); setDeveloper(null); setAgents([]); setAuditLogs([]); setLoaded(false); setLoadError("");
       setLoginError("Your key is no longer valid. Sign in with a current admin key.");
     };
     window.addEventListener("aivil:unauthorized", signOut);
@@ -1350,19 +1359,21 @@ export default function RealDashboard() {
   const rogueCount = agents.filter(a=>a.status==="suspended").length;
 
   const loadData = async (key, quiet) => {
-    if (key === DEMO_KEY) { setAgents(DEMO_AGENTS); setAuditLogs(DEMO_LOGS); return; }
+    if (key === DEMO_KEY) { setAgents(DEMO_AGENTS); setAuditLogs(DEMO_LOGS); setLoaded(true); return; }
     if(!quiet) setLoading(true);
     setLoadError("");
     try {
       const agentsData = await api("GET", "/agents", null, key);
       if(agentsData.error) { setLoadError(agentsData.error); setLoading(false); return; }
-      if(agentsData.agents) setAgents(agentsData.agents);
+      if(agentsData.agents) { setAgents(agentsData.agents); setLoaded(true); }
       const meData = await api("GET", "/me", null, key);
       if(meData.developer) setDeveloper(meData.developer);
+      if(meData.error) setLoadError(meData.error);
       const allLogs = [];
       for(const agent of agentsData.agents||[]) {
         const logs = await api("GET", `/agents/${agent.id}/audit?limit=20`, null, key);
         if(logs.logs) allLogs.push(...logs.logs);
+        if(logs.error) setLoadError(logs.error);
       }
       allLogs.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
       setAuditLogs(allLogs.slice(0,50));
@@ -1371,16 +1382,19 @@ export default function RealDashboard() {
   };
 
   const handleLogin = async () => {
-    if(!keyInput.startsWith("aivil_")) { setLoginError("API key must start with aivil_"); return; }
+    if(loginLoading) return;
+    const entered = keyInput.trim();
+    if(!entered.startsWith("aivil_")) { setLoginError("API key must start with aivil_"); return; }
     setLoginLoading(true); setLoginError("");
     try {
-      const data = await api("GET", "/agents", null, keyInput);
+      const data = await api("GET", "/agents", null, entered);
       if(data.code === "AGENT_KEY_FORBIDDEN") { setLoginError("That is an agent key. The dashboard needs your admin key."); return; }
       if(data.error) { setLoginError(data.status === 401 ? "Invalid API key. Check and try again." : data.error); return; }
-      setApiKey(keyInput);
-      sessionStorage.setItem("aivil_key", keyInput);
-      if(data.agents) setAgents(data.agents);
-      await loadData(keyInput);
+      setApiKey(entered);
+      setKeyInput("");
+      sessionStorage.setItem("aivil_key", entered);
+      if(data.agents) { setAgents(data.agents); setLoaded(true); }
+      await loadData(entered);
     } catch(e) {
       setLoginError("Cannot connect to AIVIL server.");
     } finally {
@@ -1391,7 +1405,7 @@ export default function RealDashboard() {
   const handleLogout = () => {
     sessionStorage.removeItem("aivil_key");
     sessionStorage.removeItem("aivil_demo");
-    setApiKey(""); setDeveloper(null); setAgents([]); setAuditLogs([]);
+    setApiKey(""); setDeveloper(null); setAgents([]); setAuditLogs([]); setLoaded(false); setLoadError("");
     setIsDemoMode(false);
     window.goToHome();
   };
@@ -1423,7 +1437,7 @@ export default function RealDashboard() {
           <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", marginBottom:20 }}>Use your admin key</div>
           <div style={{ marginBottom:16 }}>
             <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:5 }}>API KEY</div>
-            <input type="text" value={keyInput} onChange={e=>setKeyInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&handleLogin()} placeholder="aivil_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            <input type="password" autoComplete="off" value={keyInput} onChange={e=>setKeyInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&handleLogin()} placeholder="aivil_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
               style={{ width:"100%", background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"9px 12px", fontFamily:"'JetBrains Mono',monospace" }}/>
           </div>
           {loginError && (
@@ -1440,7 +1454,7 @@ export default function RealDashboard() {
           </div>
           <div style={{ background:C.goldDim, border:`1px solid ${C.gold}22`, borderRadius:5, padding:12, marginBottom:14 }}>
             <div style={{ fontSize:10, color:C.gold, fontFamily:"'JetBrains Mono',monospace", lineHeight:1.8 }}>
-              New here? <a href="/signup" style={{ color:C.gold }}>Sign up</a>, set your password from the email we send, then create your first key above.
+              New here? <a href="/signup#register" style={{ color:C.gold }}>Sign up</a>, set your password from the email we send, then create your first key above.
             </div>
           </div>
           <div style={{ textAlign:"center", margin:"8px 0 12px" }}>
@@ -1450,7 +1464,7 @@ export default function RealDashboard() {
             ▶ EXPLORE LIVE DEMO
           </button>
           <div style={{ textAlign:"center", fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>
-            <a href="/signup" style={{ color:C.gold, textDecoration:"none" }}>Create account →</a>
+            <a href="/signup#register" style={{ color:C.gold, textDecoration:"none" }}>Create account →</a>
           </div>
         </div>
       </div>
@@ -1478,10 +1492,10 @@ export default function RealDashboard() {
 
       <div style={{ marginLeft:220, flex:1, padding:"32px 40px", maxWidth:"calc(100vw - 220px)" }}>
         <RogueAlert agents={agents} onReview={()=>setActive("security")}/>
-        {loadError && <div role="alert" style={{ background:`${C.red}11`, border:`1px solid ${C.red}44`, borderRadius:6, color:C.red, fontSize:11, fontFamily:"'JetBrains Mono',monospace", padding:"10px 14px", marginBottom:16 }}>{loadError}</div>}
+        {loadError && <div role="alert" style={{ background:`${C.red}11`, border:`1px solid ${C.red}44`, borderRadius:6, color:C.red, fontSize:11, fontFamily:"'JetBrains Mono',monospace", padding:"10px 14px", marginBottom:16 }}>{loadError}{!loaded && !loading && <button onClick={()=>loadData(apiKey)} style={{ marginLeft:12, background:"transparent", border:`1px solid ${C.red}88`, borderRadius:4, color:C.red, padding:"4px 10px", cursor:"pointer", fontSize:10 }}>RETRY</button>}</div>}
         {loading ? (
           <div style={{ textAlign:"center", padding:"60px", color:C.textDim, fontFamily:"'JetBrains Mono',monospace", fontSize:11 }}>Loading your data…</div>
-        ) : (
+        ) : !loaded && loadError ? null : (
           <>
             {active==="live"     && <LiveScreen agents={agents} apiKey={apiKey}/>}
             {active==="overview" && <OverviewScreen agents={agents} auditLogs={auditLogs} developer={developer} setActive={setActive}/>}

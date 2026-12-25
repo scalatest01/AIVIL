@@ -3,7 +3,8 @@
   "private": true,
   "scripts": {
     "test": "node run.js && node phase1.js",
-    "test:postgres": "node real-postgres.js"
+    "test:postgres": "node real-postgres.js",
+    "test:browser": "node browser/run.js"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.0",
@@ -14,5 +15,8 @@
     "express-rate-limit": "^8.0.0",
     "resend": "^4.0.0",
     "stripe": "^17.0.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
   }
 }

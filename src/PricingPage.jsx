@@ -27,19 +27,12 @@ const FAQS = [
   },
   {
     q: "What is coming next?",
-    a: "Higher limits, team accounts, webhook notifications, audit history export, and enterprise compliance features. Join the waitlist to be first in line."
+    a: "Higher limits, team accounts, webhook notifications, audit history export, and enterprise compliance features. Paid plans are not open yet."
   },
 ];
 
 export default function PricingPage() {
   const [openFaq, setOpenFaq] = useState(null);
-  const [email, setEmail] = useState("");
-  const [submitted, setSubmitted] = useState(false);
-
-  const handleWaitlist = () => {
-    if (email) setSubmitted(true);
-  };
-
   return (
     <div style={{ background: C.bg, minHeight: "100vh", color: C.text }}>
       <style>{`
@@ -58,7 +51,7 @@ export default function PricingPage() {
           <a href="/docs" style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, textDecoration:"none" }}>Docs</a>
           <a href="https://github.com/scalatest01/AIVIL" target="_blank" rel="noreferrer" style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, textDecoration:"none" }}>GitHub</a>
           <a href="/app" style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, textDecoration:"none" }}>Dashboard</a>
-          <a href="/signup" style={{ background:C.gold, color:C.bg, padding:"7px 16px", borderRadius:4, fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, textDecoration:"none" }}>GET STARTED →</a>
+          <a href="/signup#register" style={{ background:C.gold, color:C.bg, padding:"7px 16px", borderRadius:4, fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, textDecoration:"none" }}>GET STARTED →</a>
         </div>
       </div>
 
@@ -109,7 +102,7 @@ export default function PricingPage() {
               ))}
             </div>
 
-            <a href="/signup" style={{ display:"block", background:C.gold, color:C.bg, padding:"14px", borderRadius:6, fontSize:11, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, textDecoration:"none", cursor:"pointer" }}>
+            <a href="/signup#register" style={{ display:"block", background:C.gold, color:C.bg, padding:"14px", borderRadius:6, fontSize:11, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, textDecoration:"none", cursor:"pointer" }}>
               GET STARTED FREE →
             </a>
             <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", marginTop:10 }}>
@@ -147,30 +140,14 @@ export default function PricingPage() {
           <div style={{ background:C.goldDim, border:`1px solid ${C.gold}33`, borderRadius:12, padding:"36px 32px", textAlign:"center" }}>
             <div style={{ fontSize:11, color:C.gold, fontFamily:"'JetBrains Mono',monospace", letterSpacing:3, marginBottom:12 }}>PAID PLANS</div>
             <h2 style={{ fontFamily:"'Playfair Display',serif", fontSize:28, color:C.text, fontWeight:400, marginBottom:10 }}>
-              Join the waitlist
+              Not open yet
             </h2>
             <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginBottom:24 }}>
-              When we launch paid plans, waitlist members get first access and a permanent discount. No spam. One email when it launches.
+              Everything is free during early access. Create an account to use it today.
             </p>
-            {!submitted ? (
-              <div style={{ display:"flex", gap:8 }}>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  onKeyDown={e => e.key === "Enter" && handleWaitlist()}
-                  placeholder="your@email.com"
-                  style={{ flex:1, background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"10px 14px", fontFamily:"'JetBrains Mono',monospace" }}
-                />
-                <button onClick={handleWaitlist} style={{ background:C.gold, border:"none", borderRadius:4, color:C.bg, padding:"10px 20px", cursor:"pointer", fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, whiteSpace:"nowrap" }}>
-                  JOIN →
-                </button>
-              </div>
-            ) : (
-              <div style={{ background:`${C.green}11`, border:`1px solid ${C.green}33`, borderRadius:6, padding:"14px", fontSize:13, color:C.green, fontFamily:"'JetBrains Mono',monospace" }}>
-                ✓ You are on the list. We will email you first.
-              </div>
-            )}
+            <a href="/signup#register" style={{ display:"inline-block", background:C.gold, borderRadius:4, color:C.bg, padding:"10px 20px", fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", textDecoration:"none" }}>
+              CREATE A FREE ACCOUNT →
+            </a>
           </div>
         </div>
 
@@ -225,7 +202,7 @@ export default function PricingPage() {
               Free. No credit card. No commitment. Your first 5 agents and 1,000 audits are waiting.
             </p>
             <div style={{ display:"flex", gap:12, justifyContent:"center" }}>
-              <a href="/signup" style={{ background:C.gold, color:C.bg, padding:"13px 28px", borderRadius:5, fontSize:11, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, textDecoration:"none" }}>
+              <a href="/signup#register" style={{ background:C.gold, color:C.bg, padding:"13px 28px", borderRadius:5, fontSize:11, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, textDecoration:"none" }}>
                 GET STARTED FREE →
               </a>
               <a href="/docs" style={{ background:"transparent", border:`1px solid ${C.border}`, color:C.textMid, padding:"13px 28px", borderRadius:5, fontSize:11, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", textDecoration:"none" }}>

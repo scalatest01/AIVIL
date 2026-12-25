@@ -7,7 +7,8 @@ const fake = require("./fake-supabase");
 
 const ROOT = path.join(__dirname, "..", "..");
 const SERVICE_KEY = "local-service-key";
-let nextPort = 4100;
+// Parallel browser runs each take their own range.
+let nextPort = Number(process.env.AIVIL_TEST_PORT_BASE || 4100);
 
 async function boot(extraEnv = {}) {
   const supabase = await fake.start(SERVICE_KEY);

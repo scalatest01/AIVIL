@@ -24,7 +24,7 @@ export default function App() {
   useEffect(() => {
     window.goToApp = () => { window.history.pushState({}, "", "/app"); setPage("dashboard"); window.scrollTo(0, 0); };
     window.goToHome = () => { window.history.pushState({}, "", "/"); setPage("landing"); window.scrollTo(0, 0); };
-    window.goToSignup = () => { window.history.pushState({}, "", "/signup"); setPage("signup"); window.scrollTo(0, 0); };
+    window.goToSignup = () => { window.history.pushState({}, "", "/signup#register"); setPage("signup"); window.scrollTo(0, 0); };
     window.goToDocs = () => { window.history.pushState({}, "", "/docs"); setPage("docs"); window.scrollTo(0, 0); };
     window.goToPricing = () => { window.history.pushState({}, "", "/pricing"); setPage("pricing"); window.scrollTo(0, 0); };
     const handlePop = () => setPage(getPage());

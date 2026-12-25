@@ -53,9 +53,13 @@ export default function AgentProfilePage() {
   const fetchAgent = async (id) => {
     try {
       const res = await fetch(`${API}/verify/${id}`);
-      const data = await res.json();
-      if (!data.verified) {
+      if (res.status === 404) {
         setError("Agent not found in AIVIL registry");
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok || !data.verified) {
+        setError("The AIVIL registry could not load this agent. Please try again.");
         return;
       }
       setAgent(data);
@@ -92,7 +96,7 @@ export default function AgentProfilePage() {
         <a href="/" style={{ fontFamily:"'Playfair Display',serif", fontSize:20, color:C.gold, letterSpacing:3, textDecoration:"none" }}>AIVIL</a>
         <div style={{ display:"flex", gap:16, alignItems:"center" }}>
           <a href="/docs" style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, textDecoration:"none" }}>Docs</a>
-          <a href="/signup" style={{ background:C.gold, color:C.bg, padding:"7px 16px", borderRadius:4, fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, textDecoration:"none" }}>GET API KEY →</a>
+          <a href="/signup#register" style={{ background:C.gold, color:C.bg, padding:"7px 16px", borderRadius:4, fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, textDecoration:"none" }}>GET API KEY →</a>
         </div>
       </div>
 
@@ -110,7 +114,7 @@ export default function AgentProfilePage() {
         {error && (
           <div style={{ textAlign:"center", padding:"80px 0", animation:"fadeUp 0.4s ease" }}>
             <div style={{ fontSize:48, marginBottom:16 }}>✕</div>
-            <div style={{ fontFamily:"'Playfair Display',serif", fontSize:28, color:C.red, marginBottom:8 }}>Agent Not Found</div>
+            <div style={{ fontFamily:"'Playfair Display',serif", fontSize:28, color:C.red, marginBottom:8 }}>{error.includes("not found") ? "Agent Not Found" : "Could Not Load Agent"}</div>
             <div style={{ fontSize:12, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", marginBottom:24 }}>{error}</div>
             <a href="/" style={{ color:C.gold, fontSize:11, fontFamily:"'JetBrains Mono',monospace", textDecoration:"none" }}>← Back to AIVIL</a>
           </div>
@@ -131,7 +135,7 @@ export default function AgentProfilePage() {
             {/* Header card */}
             <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:12, padding:32, marginBottom:16 }}>
               <div style={{ display:"flex", alignItems:"center", gap:24, marginBottom:24 }}>
-                <ScoreRing score={agent.trust_score || 70} size={80}/>
+                <ScoreRing score={agent.trust_score ?? 70} size={80}/>
                 <div style={{ flex:1 }}>
                   <div style={{ display:"flex", alignItems:"center", gap:12, marginBottom:6 }}>
                     <h1 style={{ fontFamily:"'Playfair Display',serif", fontSize:32, color:C.text, fontWeight:400 }}>{agent.name}</h1>
