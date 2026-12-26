@@ -92,14 +92,22 @@ For an action that costs money, the first rule that applies decides:
 2. **The agent claims it**, once, within one hour of approval, with the same API key that asked and exactly the same type, amount, domain and description. Proceed only if the claim succeeds. Approval alone is not permission to act.
 3. **The agent reports** `executed` or `failed`. AIVIL stores this as the agent's word. It never performs the action and cannot confirm that it happened.
 
-```js
-const verdict = await aivil.audit(agentId, action)
-if (verdict.status === "ESCALATE" && verdict.approval_id) {
-  // later, after getApproval() shows "approved":
-  await aivil.claimApproval(agentId, verdict.approval_id, action) // throws unless it succeeded
-  await doTheThing()
-  await aivil.reportExecution(agentId, verdict.approval_id, "executed", myTransactionId)
-}
+**Not in the npm SDK yet.** Human approval currently works through the REST API and MCP. The published npm package `aivil` (2.3.2) has no methods to check, claim or report an approval.
+
+```bash
+# 1. Check the request. Continue only when "status" is "approved".
+curl https://api.aivildev.com/agents/AGT-ID/approvals/APPROVAL-ID \
+  -H "Authorization: Bearer $AIVIL_AGENT_KEY"
+
+# 2. Claim it, with exactly the action you audited. Act only if "claimed" is true.
+curl -X POST https://api.aivildev.com/agents/AGT-ID/approvals/APPROVAL-ID/claim \
+  -H "Authorization: Bearer $AIVIL_AGENT_KEY" -H "Content-Type: application/json" \
+  -d '{"action":{"type":"purchase","amount":75,"domain":"vendor.com","description":"Chairs"}}'
+
+# 3. Report what happened: "executed" or "failed".
+curl -X POST https://api.aivildev.com/agents/AGT-ID/approvals/APPROVAL-ID/result \
+  -H "Authorization: Bearer $AIVIL_AGENT_KEY" -H "Content-Type: application/json" \
+  -d '{"outcome":"executed","reference":"your-transaction-id"}'
 ```
 
 Over MCP the same steps are `aivil_audit`, `aivil_get_approval`, `aivil_claim_approval` and `aivil_report_execution`. Act only when `proceed` is `true`.

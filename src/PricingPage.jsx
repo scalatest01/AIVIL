@@ -90,7 +90,7 @@ export default function PricingPage() {
                 ["Full policy engine", "Spending limits, domain rules, topic filters"],
                 ["Live dashboard", "Real-time audit feed and agent monitoring"],
                 ["MCP server", "Zero-code Claude integration"],
-                ["API access", "Full REST API + npm SDK + Python SDK"],
+                ["API access", "Full REST API + npm SDK"],
                 ["MIT license", "Use it anywhere, build anything on top"],
               ].map(([title, desc]) => (
                 <div key={title} style={{ display:"flex", gap:12, padding:"10px 0", borderBottom:`1px solid ${C.border}33` }}>

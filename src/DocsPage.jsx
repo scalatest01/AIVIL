@@ -436,15 +436,22 @@ curl -X POST https://api.aivildev.com/account/keys \\
             <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:16 }}>
               <code>ESCALATE</code> means: do not act, ask a person. When the audit was made with an API key, the verdict carries an <code>approval_id</code> and the request appears under <b>Approvals</b> in the dashboard. Only the account owner, signed in with email and password, can approve it, and approving asks for the password again. No API key can approve.
             </p>
-            <Code>{`const action = { type: "purchase", amount: 75, domain: "vendor.com", description: "Chairs" }
-const verdict = await aivil.audit(agentId, action)
+            <p style={{ fontSize:14, color:C.text, lineHeight:1.8, marginBottom:16, padding:"12px 16px", border:`1px solid ${C.gold}`, borderRadius:6 }}>
+              <b>Not in the npm SDK yet.</b> Human approval currently works through the REST API and MCP. The published npm package <code>aivil</code> (2.3.2) has no methods to check, claim or report an approval.
+            </p>
+            <Code lang="bash">{`# 1. Check the request. Continue only when "status" is "approved".
+curl https://api.aivildev.com/agents/AGT-ID/approvals/APPROVAL-ID \\
+  -H "Authorization: Bearer $AIVIL_AGENT_KEY"
 
-if (verdict.status === "ESCALATE" && verdict.approval_id) {
-  // later, once getApproval() shows the status "approved":
-  await aivil.claimApproval(agentId, verdict.approval_id, action) // throws unless it succeeded
-  await doTheThing()
-  await aivil.reportExecution(agentId, verdict.approval_id, "executed", myTransactionId)
-}`}</Code>
+# 2. Claim it, with exactly the action you audited. Act only if "claimed" is true.
+curl -X POST https://api.aivildev.com/agents/AGT-ID/approvals/APPROVAL-ID/claim \\
+  -H "Authorization: Bearer $AIVIL_AGENT_KEY" -H "Content-Type: application/json" \\
+  -d '{"action":{"type":"purchase","amount":75,"domain":"vendor.com","description":"Chairs"}}'
+
+# 3. Report what happened: "executed" or "failed".
+curl -X POST https://api.aivildev.com/agents/AGT-ID/approvals/APPROVAL-ID/result \\
+  -H "Authorization: Bearer $AIVIL_AGENT_KEY" -H "Content-Type: application/json" \\
+  -d '{"outcome":"executed","reference":"your-transaction-id"}'`}</Code>
             <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:16 }}>
               A pending request expires after 24 hours. An approval can be claimed once, within one hour, with the same API key that asked and exactly the same type, amount, domain and description. Approval alone is not permission to act: proceed only if the claim succeeds. A reported outcome is stored as the agent's word. AIVIL never performs the action and cannot confirm that it happened.
             </p>
