@@ -57,7 +57,7 @@ const sendDailySummary = async () => {
     const approvalRate = Math.round((approved / logs.length) * 100);
 
     await resend.emails.send({
-      from: "AIVIL <noreply@payloai.com>",
+      from: process.env.EMAIL_FROM || "AIVIL <noreply@aivildev.com>",
       to: dev.email,
       subject: `Your AI agents yesterday — ${logs.length} decisions, ${approvalRate}% approved`,
       html: `

@@ -124,7 +124,7 @@ export default function DocsPage() {
           ))}
           <div style={{ padding:"20px", borderTop:`1px solid ${C.border}`, marginTop:16 }}>
             <div style={{ fontSize:10, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", marginBottom:8 }}>NEED HELP?</div>
-            <a href="mailto:ihimanshu882@gmail.com" style={{ fontSize:11, color:C.gold }}>ihimanshu882@gmail.com</a>
+            <a href="mailto:support@aivildev.com" style={{ fontSize:11, color:C.gold }}>support@aivildev.com</a>
           </div>
         </div>
 
@@ -898,7 +898,7 @@ curl https://mcp.aivildev.com`}</Code>
             <div style={{ background:C.goldDim, border:`1px solid ${C.gold}33`, borderRadius:8, padding:20, marginTop:24 }}>
               <div style={{ fontSize:12, color:C.gold, fontFamily:"'JetBrains Mono',monospace", marginBottom:8 }}>NEED HELP?</div>
               <div style={{ fontSize:13, color:C.textMid, lineHeight:1.7 }}>
-                Email us at <a href="mailto:ihimanshu882@gmail.com">ihimanshu882@gmail.com</a> or open an issue on <a href="https://github.com/scalatest01/AIVIL" target="_blank" rel="noreferrer">GitHub</a>.
+                Email us at <a href="mailto:support@aivildev.com">support@aivildev.com</a> or open an issue on <a href="https://github.com/scalatest01/AIVIL" target="_blank" rel="noreferrer">GitHub</a>.
               </div>
             </div>
           </Section>

@@ -564,7 +564,7 @@ export default function Landing() {
               <a href="https://github.com/scalatest01/AIVIL" target="_blank" rel="noreferrer" style={{ background: "transparent", border: "1px solid rgba(201,168,76,0.3)", color: "#c9a84c", padding: "14px 36px", borderRadius: 4, fontSize: 12, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace" }}>
                 STAR ON GITHUB
               </a>
-              <a href="mailto:ihimanshu882@gmail.com" style={{ background: "transparent", border: "1px solid #1a2540", color: "#6b7a9a", padding: "14px 36px", borderRadius: 4, fontSize: 12, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace" }}>
+              <a href="mailto:support@aivildev.com" style={{ background: "transparent", border: "1px solid #1a2540", color: "#6b7a9a", padding: "14px 36px", borderRadius: 4, fontSize: 12, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace" }}>
                 GET IN TOUCH
               </a>
             </div>

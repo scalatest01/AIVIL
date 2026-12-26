@@ -218,7 +218,7 @@ export default function PricingPage() {
       <div style={{ borderTop:`1px solid ${C.border}`, padding:"24px 48px", display:"flex", justifyContent:"space-between", alignItems:"center" }}>
         <div style={{ fontFamily:"'Playfair Display',serif", fontSize:16, color:C.gold, letterSpacing:3 }}>AIVIL</div>
         <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>
-          Questions? <a href="mailto:ihimanshu882@gmail.com" style={{ color:C.gold }}>ihimanshu882@gmail.com</a>
+          Questions? <a href="mailto:support@aivildev.com" style={{ color:C.gold }}>support@aivildev.com</a>
         </div>
       </div>
     </div>

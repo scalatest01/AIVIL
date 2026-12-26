@@ -4,7 +4,7 @@
 
 const { Resend } = require("resend");
 
-const FROM = process.env.EMAIL_FROM || "AIVIL <noreply@payloai.com>";
+const FROM = process.env.EMAIL_FROM || "AIVIL <noreply@aivildev.com>";
 const SITE = process.env.REGISTRY_URL || "https://aivildev.com";
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;

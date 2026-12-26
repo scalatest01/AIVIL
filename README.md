@@ -277,4 +277,4 @@ Add to Claude Desktop config — zero code required:
 ## License
 
 MIT — Free to use. If you run it as a hosted service, open source your changes.  
-Commercial license available: ihimanshu882@gmail.com
+Commercial license available: support@aivildev.com
