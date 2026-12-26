@@ -356,19 +356,20 @@ export default function Landing() {
         @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
         @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
         @keyframes marquee { from{transform:translateX(0)} to{transform:translateX(-50%)} }
+        @media (max-width: 600px) { .site-nav { padding: 14px 16px !important; } .site-nav > div { gap: 14px !important; } .nav-extra { display: none; } }
       `}</style>
 
       {/* NAV */}
-      <nav style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 100, padding: "18px 48px", display: "flex", alignItems: "center", justifyContent: "space-between", background: "rgba(5,8,15,0.85)", backdropFilter: "blur(20px)", borderBottom: "1px solid rgba(201,168,76,0.08)" }}>
+      <nav className="site-nav" style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 100, padding: "18px 48px", display: "flex", alignItems: "center", justifyContent: "space-between", background: "rgba(5,8,15,0.85)", backdropFilter: "blur(20px)", borderBottom: "1px solid rgba(201,168,76,0.08)" }}>
         <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 22, color: "#c9a84c", letterSpacing: 4, fontWeight: 600 }}>AIVIL</div>
         <div style={{ display: "flex", gap: 24, alignItems: "center" }}>
           <span onClick={() => window.goToDocs()} style={{ fontSize: 12, color: "#6b7a9a", letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", cursor: "pointer" }}
             onMouseEnter={e => e.target.style.color = "#c9a84c"} onMouseLeave={e => e.target.style.color = "#6b7a9a"}>Docs</span>
           <span onClick={() => window.goToPricing()} style={{ fontSize: 12, color: "#6b7a9a", letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", cursor: "pointer" }}
             onMouseEnter={e => e.target.style.color = "#c9a84c"} onMouseLeave={e => e.target.style.color = "#6b7a9a"}>Pricing</span>
-          <a href="https://github.com/scalatest01/AIVIL" target="_blank" rel="noreferrer" style={{ fontSize: 12, color: "#6b7a9a", letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace" }}
+          <a className="nav-extra" href="https://github.com/scalatest01/AIVIL" target="_blank" rel="noreferrer" style={{ fontSize: 12, color: "#6b7a9a", letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace" }}
             onMouseEnter={e => e.target.style.color = "#c9a84c"} onMouseLeave={e => e.target.style.color = "#6b7a9a"}>GitHub</a>
-          <a href="https://npmjs.com/package/aivil" target="_blank" rel="noreferrer" style={{ fontSize: 12, color: "#6b7a9a", letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace" }}
+          <a className="nav-extra" href="https://npmjs.com/package/aivil" target="_blank" rel="noreferrer" style={{ fontSize: 12, color: "#6b7a9a", letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace" }}
             onMouseEnter={e => e.target.style.color = "#c9a84c"} onMouseLeave={e => e.target.style.color = "#6b7a9a"}>npm</a>
           <button onClick={() => window.goToApp()} style={{ background: "#c9a84c", color: "#05080f", padding: "8px 20px", borderRadius: 4, fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, border: "none", cursor: "pointer" }}>
             SIGN IN →

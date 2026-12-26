@@ -16,7 +16,7 @@ const NAV_SECTIONS = [
   { id:"authentication", label:"Authentication" },
   { id:"agents", label:"Agents" },
   { id:"audit", label:"Audit" },
-  { id:"sharing", label:"Sharing Agent Identity" },
+  { id:"sharing", label:"Sharing the Record" },
   { id:"policy", label:"Policy Engine" },
   { id:"approvals", label:"Human Approval" },
   { id:"webhooks", label:"Webhooks" },
@@ -97,15 +97,17 @@ export default function DocsPage() {
         ::-webkit-scrollbar-thumb { background: #151f30; border-radius: 2px; }
         a { color: #c9a84c; text-decoration: none; }
         a:hover { text-decoration: underline; }
+        @media (max-width: 800px) { .site-nav { padding: 12px 16px !important; } .site-nav > div { gap: 14px !important; } .site-nav a { white-space: nowrap; } .nav-extra { display: none; }
+          .docs-side { display: none; } .docs-main { margin-left: 0 !important; padding: 32px 16px !important; min-width: 0; overflow-wrap: anywhere; } }
       `}</style>
 
       {/* Top nav */}
-      <div style={{ position:"fixed", top:0, left:0, right:0, zIndex:100, background:"rgba(4,6,12,0.95)", backdropFilter:"blur(20px)", borderBottom:`1px solid ${C.border}`, padding:"14px 40px", display:"flex", alignItems:"center", justifyContent:"space-between" }}>
+      <div className="site-nav" style={{ position:"fixed", top:0, left:0, right:0, zIndex:100, background:"rgba(4,6,12,0.95)", backdropFilter:"blur(20px)", borderBottom:`1px solid ${C.border}`, padding:"14px 40px", display:"flex", alignItems:"center", justifyContent:"space-between" }}>
         <a href="/" style={{ fontFamily:"'Playfair Display',serif", fontSize:20, color:C.gold, letterSpacing:3, textDecoration:"none" }}>AIVIL</a>
         <div style={{ display:"flex", gap:24, alignItems:"center" }}>
           <a href="/" style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Home</a>
           <a href="/app" style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Dashboard</a>
-          <a href="https://github.com/scalatest01/AIVIL" target="_blank" rel="noreferrer" style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>GitHub</a>
+          <a className="nav-extra" href="https://github.com/scalatest01/AIVIL" target="_blank" rel="noreferrer" style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>GitHub</a>
           <a href="/signup#register" style={{ background:C.gold, color:C.bg, padding:"7px 16px", borderRadius:4, fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, textDecoration:"none" }}>GET API KEY →</a>
         </div>
       </div>
@@ -113,7 +115,7 @@ export default function DocsPage() {
       <div style={{ display:"flex", paddingTop:56 }}>
 
         {/* Sidebar */}
-        <div style={{ width:240, position:"fixed", top:56, bottom:0, left:0, background:C.surface, borderRight:`1px solid ${C.border}`, overflowY:"auto", padding:"24px 0" }}>
+        <div className="docs-side" style={{ width:240, position:"fixed", top:56, bottom:0, left:0, background:C.surface, borderRight:`1px solid ${C.border}`, overflowY:"auto", padding:"24px 0" }}>
           <div style={{ padding:"0 20px 16px", borderBottom:`1px solid ${C.border}`, marginBottom:16 }}>
             <div style={{ fontSize:9, color:C.textDim, letterSpacing:3, fontFamily:"'JetBrains Mono',monospace" }}>DOCUMENTATION</div>
           </div>
@@ -129,7 +131,7 @@ export default function DocsPage() {
         </div>
 
         {/* Main content */}
-        <div style={{ marginLeft:240, flex:1, padding:"48px 64px", maxWidth:900 }}>
+        <div className="docs-main" style={{ marginLeft:240, flex:1, padding:"48px 64px", maxWidth:900 }}>
 
           {/* Hero */}
           <div style={{ marginBottom:64 }}>

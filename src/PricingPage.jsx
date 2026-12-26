@@ -42,14 +42,15 @@ export default function PricingPage() {
         ::-webkit-scrollbar { width: 4px; }
         ::-webkit-scrollbar-track { background: #04060c; }
         ::-webkit-scrollbar-thumb { background: #151f30; border-radius: 2px; }
+        @media (max-width: 600px) { .site-nav { padding: 12px 16px !important; } .site-nav > div { gap: 14px !important; } .site-nav a { white-space: nowrap; } .nav-extra { display: none; } }
       `}</style>
 
       {/* NAV */}
-      <div style={{ position:"fixed", top:0, left:0, right:0, zIndex:100, background:"rgba(4,6,12,0.95)", backdropFilter:"blur(20px)", borderBottom:`1px solid ${C.border}`, padding:"14px 48px", display:"flex", alignItems:"center", justifyContent:"space-between" }}>
+      <div className="site-nav" style={{ position:"fixed", top:0, left:0, right:0, zIndex:100, background:"rgba(4,6,12,0.95)", backdropFilter:"blur(20px)", borderBottom:`1px solid ${C.border}`, padding:"14px 48px", display:"flex", alignItems:"center", justifyContent:"space-between" }}>
         <a href="/" style={{ fontFamily:"'Playfair Display',serif", fontSize:20, color:C.gold, letterSpacing:3, textDecoration:"none" }}>AIVIL</a>
         <div style={{ display:"flex", gap:24, alignItems:"center" }}>
           <a href="/docs" style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, textDecoration:"none" }}>Docs</a>
-          <a href="https://github.com/scalatest01/AIVIL" target="_blank" rel="noreferrer" style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, textDecoration:"none" }}>GitHub</a>
+          <a className="nav-extra" href="https://github.com/scalatest01/AIVIL" target="_blank" rel="noreferrer" style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, textDecoration:"none" }}>GitHub</a>
           <a href="/app" style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, textDecoration:"none" }}>Dashboard</a>
           <a href="/signup#register" style={{ background:C.gold, color:C.bg, padding:"7px 16px", borderRadius:4, fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, textDecoration:"none" }}>GET STARTED →</a>
         </div>
@@ -153,7 +154,7 @@ export default function PricingPage() {
 
         {/* TRUST */}
         <div style={{ maxWidth:900, margin:"0 auto 80px", padding:"0 40px" }}>
-          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:16 }}>
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(220px, 1fr))", gap:16 }}>
             {[
               ["🔒", "Secure by default", "Private keys are never stored. Optional P-256 action signatures. Verdicts carry a server signature."],
               ["⚡", "Up in 5 minutes", "npm install aivil and you are live. No infrastructure setup. No credit card."],
