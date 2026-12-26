@@ -173,10 +173,10 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
   );
 
   const MODES = [
-    { id:"strict", label:"Strict", desc:"Every violation blocks immediately. Best for financial agents." },
-    { id:"balanced", label:"Balanced", desc:"Hard violations block. Soft violations score. Default for most agents." },
-    { id:"permissive", label:"Permissive", desc:"Only universal blocks enforced. Best for research agents." },
-    { id:"custom", label:"Custom", desc:"Set your own thresholds. Full control." },
+    { id:"strict", label:"Strict", desc:"Label only. No effect on enforcement." },
+    { id:"balanced", label:"Balanced", desc:"Label only. No effect on enforcement." },
+    { id:"permissive", label:"Permissive", desc:"Label only. No effect on enforcement." },
+    { id:"custom", label:"Custom", desc:"Label only. No effect on enforcement." },
   ];
 
   const handleCreate = async () => {
@@ -252,6 +252,7 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
       {step===2 && (
         <div style={{ animation:"fadeUp 0.3s ease" }}>
           <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:12 }}>ENFORCEMENT MODE</div>
+          <div role="note" style={{ fontSize:11, color:C.text, lineHeight:1.6, border:`1px solid ${C.gold}`, borderRadius:6, padding:"8px 12px", marginBottom:10 }}>Enforcement modes currently do not change enforcement behaviour. Your choice is saved, but every mode is checked the same way.</div>
           {MODES.map(m=>(
             <div key={m.id} onClick={()=>up("enforcement_mode",m.id)} style={{ background:form.enforcement_mode===m.id?C.goldDim:C.bg, border:`1px solid ${form.enforcement_mode===m.id?C.gold+"44":C.border}`, borderRadius:6, padding:"12px 14px", marginBottom:8, cursor:"pointer" }}>
               <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:4 }}>
@@ -264,7 +265,7 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
           <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", margin:"16px 0 10px" }}>ROGUE DETECTION</div>
           {[
             { id:"automatic", label:"Automatic", desc:"Agent suspended immediately when rogue threshold crossed. You get notified." },
-            { id:"manual", label:"Manual review", desc:"You are alerted but must manually suspend the agent." },
+            { id:"manual", label:"Manual review", desc:"Stops automatic suspension. No alert is sent: check the agent and suspend it yourself." },
           ].map(m=>(
             <div key={m.id} onClick={()=>up("rogue_detection",m.id)} style={{ background:form.rogue_detection===m.id?C.goldDim:C.bg, border:`1px solid ${form.rogue_detection===m.id?C.gold+"44":C.border}`, borderRadius:6, padding:"12px 14px", marginBottom:8, cursor:"pointer" }}>
               <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:4 }}>
@@ -294,6 +295,7 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
             <TagInput value={form.blocked_topics} onChange={v=>up("blocked_topics",v)} color={C.red} placeholder="e.g. gambling, adult"/>
           </div>
           {inp("max_requests_per_hour","MAX REQUESTS / HOUR","number")}
+          <div role="note" style={{ fontSize:11, color:C.text, lineHeight:1.6, border:`1px solid ${C.gold}`, borderRadius:6, padding:"8px 12px", marginBottom:10 }}>Max requests per hour is not currently enforced per agent.</div>
           <div style={{ display:"flex", gap:10, marginTop:8 }}>
             <button onClick={()=>setStep(4)} style={{ flex:1, background:C.gold, border:"none", borderRadius:4, color:C.bg, padding:"10px", cursor:"pointer", fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700 }}>NEXT →</button>
             <button onClick={()=>setStep(2)} style={{ background:"transparent", border:`1px solid ${C.border}`, borderRadius:4, color:C.textDim, padding:"10px 16px", cursor:"pointer", fontSize:10, fontFamily:"'JetBrains Mono',monospace" }}>← BACK</button>
@@ -308,7 +310,7 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
             <div style={{ fontSize:11, color:C.textMid, fontFamily:"'JetBrains Mono',monospace", lineHeight:2 }}>
               <div><span style={{ color:C.textDim }}>Name: </span>{form.name} · {form.role}</div>
               <div><span style={{ color:C.textDim }}>Owner: </span>{form.owner}</div>
-              <div><span style={{ color:C.textDim }}>Mode: </span><span style={{ color:C.gold }}>{form.enforcement_mode}</span></div>
+              <div><span style={{ color:C.textDim }}>Mode: </span><span style={{ color:C.gold }}>{form.enforcement_mode}</span> (no effect yet)</div>
               <div><span style={{ color:C.textDim }}>Rogue detection: </span>{form.rogue_detection}</div>
               <div><span style={{ color:C.green }}>Allowed: </span>{form.allowed_topics.join(", ")||"everything not blocked"}</div>
               <div><span style={{ color:C.red }}>Blocked: </span>{form.blocked_topics.join(", ")||"none specified"}</div>
@@ -546,12 +548,13 @@ function PolicyEditor({ agent, apiKey, onClose, onSaved }) {
           {/* Enforcement mode */}
           <div style={{ marginBottom: 16 }}>
             <div style={{ fontSize: 10, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 8 }}>ENFORCEMENT MODE</div>
+            <div role="note" style={{ fontSize:11, color:C.text, lineHeight:1.6, border:`1px solid ${C.gold}`, borderRadius:6, padding:"8px 12px", marginBottom:10 }}>Enforcement modes currently do not change enforcement behaviour. Your choice is saved, but every mode is checked the same way.</div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               {[
-                ["strict",      "Every violation blocks immediately"],
-                ["balanced",    "Hard violations block. Soft violations score"],
-                ["permissive",  "Only universal blocks enforced"],
-                ["custom",      "Set your own thresholds"],
+                ["strict", "Label only. No effect on enforcement."],
+                ["balanced", "Label only. No effect on enforcement."],
+                ["permissive", "Label only. No effect on enforcement."],
+                ["custom", "Label only. No effect on enforcement."],
               ].map(([id, desc]) => (
                 <div key={id} onClick={() => !locked && up("enforcement_mode", id)}
                   style={{ background: form.enforcement_mode === id ? C.goldDim : C.bg, border: `1px solid ${form.enforcement_mode === id ? C.gold + "44" : C.border}`, borderRadius: 6, padding: "10px 12px", cursor: locked ? "not-allowed" : "pointer" }}>
@@ -568,7 +571,7 @@ function PolicyEditor({ agent, apiKey, onClose, onSaved }) {
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               {[
                 ["automatic", "Auto-suspend when rogue threshold crossed"],
-                ["manual",    "Alert only — you decide when to suspend"],
+                ["manual",    "No automatic suspension. No alert is sent"],
               ].map(([id, desc]) => (
                 <div key={id} onClick={() => !locked && up("rogue_detection", id)}
                   style={{ background: form.rogue_detection === id ? C.goldDim : C.bg, border: `1px solid ${form.rogue_detection === id ? C.gold + "44" : C.border}`, borderRadius: 6, padding: "10px 12px", cursor: locked ? "not-allowed" : "pointer" }}>
@@ -581,6 +584,7 @@ function PolicyEditor({ agent, apiKey, onClose, onSaved }) {
 
           {/* Max requests */}
           {inp("max_requests_per_hour", "MAX REQUESTS / HOUR")}
+          <div role="note" style={{ fontSize:11, color:C.text, lineHeight:1.6, border:`1px solid ${C.gold}`, borderRadius:6, padding:"8px 12px", marginBottom:10 }}>Max requests per hour is not currently enforced per agent.</div>
 
           {/* Allowed topics */}
           <div style={{ marginBottom: 16 }}>
@@ -1183,7 +1187,7 @@ function SecurityScreen({ agents, auditLogs, apiKey, onRefresh }) {
             <ScoreRing score={trustOf(agent)} size={44}/>
             <div style={{ flex:1 }}>
               <div style={{ fontSize:13, color:C.text, marginBottom:2 }}>{agent.name}</div>
-              <div style={{ fontSize:9, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>{agent.id} · {agent.policy?.enforcement_mode||"balanced"} mode</div>
+              <div style={{ fontSize:9, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>{agent.id} · {agent.policy?.enforcement_mode||"balanced"} mode (label only)</div>
             </div>
             <div style={{ display:"flex", gap:8, alignItems:"center" }}>
               <div style={{ textAlign:"right" }}>

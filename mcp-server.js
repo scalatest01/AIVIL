@@ -179,7 +179,7 @@ const TOOLS = [
   },
   {
     name: "aivil_update_policy",
-    description: "Needs an admin key. Update an agent's policy — change spending limits, blocked topics, enforcement mode.",
+    description: "Needs an admin key. Update an agent's policy — change spending limits and blocked topics. enforcement_mode is saved but currently has no effect.",
     inputSchema: {
       type: "object",
       properties: {
@@ -189,7 +189,7 @@ const TOOLS = [
         requires_human_signoff_over: { type: "number", description: "An action of this amount or more needs human approval (default 50). Separate from spending_limit" },
         blocked_topics: { type: "array",   items: { type: "string" }, description: "New blocked topics list" },
         allowed_topics: { type: "array",   items: { type: "string" }, description: "New allowed topics list" },
-        enforcement_mode: { type: "string", enum: ["strict","balanced","permissive"], description: "Enforcement mode" },
+        enforcement_mode: { type: "string", enum: ["strict","balanced","permissive"], description: "Saved only: enforcement modes currently do not change enforcement behaviour" },
       },
       required: ["api_key", "agent_id"],
     },

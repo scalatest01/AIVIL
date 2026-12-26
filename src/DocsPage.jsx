@@ -279,7 +279,7 @@ if (verdict.status === "BLOCKED") {
             <MCPTool name="aivil_audit_log" desc="Get recent audit decisions — APPROVED, ESCALATE, BLOCKED history."/>
             <MCPTool name="aivil_verify_agent" desc="Look up any agent's public record. No API key needed."/>
             <MCPTool name="aivil_suspend_agent" desc="Suspend a rogue agent immediately. Blocks all further actions."/>
-            <MCPTool name="aivil_update_policy" desc="Update the spending limit, sign-off threshold, blocked topics and enforcement mode."/>
+            <MCPTool name="aivil_update_policy" desc="Update the spending limit, sign-off threshold and blocked topics. The enforcement mode it accepts has no effect yet."/>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Example — Claude + AIVIL</h3>
             <Code>{`// Tell Claude:
@@ -495,9 +495,9 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
     requires_human_signoff_over: 50,
     allowed_topics: ["vendors", "pricing"],
     blocked_topics: ["gambling", "adult"],
-    enforcement_mode: "balanced",
+    enforcement_mode: "balanced",   // saved; no effect yet
     rogue_detection: "automatic",
-    max_requests_per_hour: 200,
+    max_requests_per_hour: 200,     // saved; not enforced per agent
   }
 })`}</Code>
 
@@ -638,18 +638,21 @@ console.log(verdict.agent_registry)
   allowed_topics: ["vendors", "pricing", "procurement"],
   blocked_topics: ["gambling", "adult", "illegal"],
   restricted_domains: ["*.gambling", "*.adult"],
-  enforcement_mode: "balanced",
+  enforcement_mode: "balanced",   // saved; no effect yet
   rogue_detection: "automatic",
-  max_requests_per_hour: 200,
+  max_requests_per_hour: 200,     // saved; not enforced per agent
 }`}</Code>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Enforcement Modes</h3>
+            <p style={{ fontSize:13, color:C.text, lineHeight:1.8, marginBottom:12, padding:"12px 16px", border:`1px solid ${C.gold}`, borderRadius:6 }}>
+              <b>Enforcement modes currently do not change enforcement behaviour. Your choice is saved, but every mode is checked the same way.</b> <code>max_requests_per_hour</code> is not currently enforced per agent, and <code>allowed_actions</code> is not currently enforced. Do not rely on any of the three for protection.
+            </p>
             <div style={{ display:"grid", gap:8, marginBottom:24 }}>
               {[
-                ["strict", "Every violation blocks immediately. Best for financial agents."],
-                ["balanced", "Hard violations block. Soft violations score. Default."],
-                ["permissive", "Only universal blocks enforced. Best for research agents."],
-                ["custom", "Set your own thresholds. Full control."],
+                ["strict", "Accepted and saved. No effect on enforcement."],
+                ["balanced", "The default value. Accepted and saved. No effect on enforcement."],
+                ["permissive", "Accepted and saved. No effect on enforcement."],
+                ["custom", "Accepted and saved. No effect on enforcement."],
               ].map(([mode, desc])=>(
                 <div key={mode} style={{ padding:"12px 16px", background:C.card, border:`1px solid ${C.border}`, borderRadius:6 }}>
                   <div style={{ fontSize:12, color:C.gold, fontFamily:"'JetBrains Mono',monospace", marginBottom:4 }}>{mode}</div>
@@ -668,7 +671,7 @@ console.log(verdict.agent_registry)
           {/* Security */}
           <Section id="security" title="Security & Rogue Detection">
             <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:24 }}>
-              AIVIL monitors every agent's behavior and automatically detects rogue agents.
+              AIVIL lowers an agent's trust score when its actions are blocked. With <code>rogue_detection: "automatic"</code> (the default), an agent that crosses the threshold is suspended. With <code>"manual"</code>, it is not suspended and <b>no alert is sent</b>: you have to check the dashboard yourself.
             </p>
 
             <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr 1fr", gap:8, marginBottom:24 }}>
@@ -685,7 +688,7 @@ console.log(verdict.agent_registry)
               ))}
             </div>
 
-            <Code>{`// When agent is auto-suspended:
+            <Code>{`// When an agent is auto-suspended (automatic detection only):
 // 1. Agent status → "suspended" immediately
 // 2. All further audit calls → BLOCKED
 // 3. Dashboard alert appears
@@ -754,7 +757,7 @@ async function main() {
       spending_limit: 20,
       allowed_topics: ["technology", "business", "AI"],
       blocked_topics: ["gambling", "adult"],
-      enforcement_mode: "balanced",
+      enforcement_mode: "balanced",   // saved; no effect yet
     }
   })
 

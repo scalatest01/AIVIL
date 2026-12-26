@@ -55,7 +55,8 @@ if (verdict.status === "BLOCKED")   logAndStop(verdict.reason)
 - **Audit trail** — Every decision logged, HMAC-signed, tamper-proof
 - **Live dashboard** — See every decision in real time at aivildev.com/app
 - **MCP support** — Zero-code Claude integration via mcp.aivildev.com/mcp
-- **Rogue detection** — Auto-suspend agents that violate policy repeatedly
+- **Rogue detection** — Auto-suspend agents that violate policy repeatedly. `rogue_detection: "manual"` stops the suspension and sends no alert
+- **Not enforced yet** — `enforcement_mode` (strict, balanced, permissive, custom) does not change behaviour, `max_requests_per_hour` is not enforced per agent, and `allowed_actions` is not enforced
 - **Cautious by default** — If the SDK cannot reach AIVIL, the default answer is `ESCALATE` (changing `fallback` removes this, see below)
 
 ## Configuration

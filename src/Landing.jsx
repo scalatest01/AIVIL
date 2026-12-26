@@ -36,7 +36,7 @@ const PROBLEMS = [
 
 const FEATURES = [
   { icon: "⬡", label: "Birth Certificate", desc: "Permanent registry ID from the moment of creation." },
-  { icon: "⊟", label: "Policy Engine", desc: "Spending limits, restricted domains, allowed actions." },
+  { icon: "⊟", label: "Policy Engine", desc: "Spending limits, restricted domains, topic filters." },
   { icon: "◈", label: "Financial Passport", desc: "Every penny tracked. ROI proven. Value measured." },
   { icon: "⊠", label: "Legal Audit Trail", desc: "Tamper-proof. Signed. Defensible in court." },
   { icon: "◉", label: "Trust Score", desc: "0-100 reputation built from real behavior over time." },
