@@ -147,7 +147,6 @@ export default function DocsPage() {
               <Badge label="MIT License" color={C.green}/>
               <Badge label="OPEN SOURCE" color={C.blue}/>
               <Badge label="MCP READY" color={C.purple}/>
-              <Badge label="GATEWAY READY" color={C.green}/>
             </div>
           </div>
 
@@ -320,51 +319,9 @@ if (verdict.status === "BLOCKED") {
 
           {/* B2B GATEWAY */}
           <Section id="gateway" title="B2B API Gateway">
-            <div style={{ background:`rgba(201,168,76,0.06)`, border:`1px solid ${C.gold}44`, borderRadius:8, padding:16, marginBottom:24 }}>
-              <div style={{ fontSize:11, color:C.gold, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:6 }}>✦ NEW — ZERO CODE CHANGES REQUIRED</div>
-              <div style={{ fontSize:13, color:C.textMid, lineHeight:1.8 }}>
-                Route your existing LLM calls through the AIVIL Gateway. Every request is policy-checked and audit-logged before it reaches the provider. Just change one URL.
-              </div>
-            </div>
-
-            <h3 style={{ fontSize:16, color:C.text, marginBottom:12, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Gateway URL</h3>
-            <Code lang="text">https://gateway.aivildev.com</Code>
-
-            <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Usage — One Line Change</h3>
-            <Code>{`// Before — direct to OpenAI
-const openai = new OpenAI({ baseURL: "https://api.openai.com" })
-
-// After — routed through AIVIL Gateway
-const openai = new OpenAI({ baseURL: "https://gateway.aivildev.com/openai" })
-
-// Everything else stays exactly the same
-// If policy blocks it → 403 returned, OpenAI never called
-// If approved → forwarded normally, decision logged`}</Code>
-
-            <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Supported Providers</h3>
-            <Code lang="text">{`gateway.aivildev.com/openai     → api.openai.com
-gateway.aivildev.com/anthropic  → api.anthropic.com
-gateway.aivildev.com/groq       → api.groq.com
-gateway.aivildev.com/cohere     → api.cohere.com
-gateway.aivildev.com/mistral    → api.mistral.ai
-gateway.aivildev.com/together   → api.together.xyz`}</Code>
-
-            <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>What Happens</h3>
-            <div style={{ display:"grid", gap:8, marginBottom:24 }}>
-              {[
-                [C.green, "APPROVED",  "Request forwarded to LLM normally. Decision logged."],
-                [C.gold,  "ESCALATE",  "Request blocked. 403 returned. Human approval required."],
-                [C.red,   "BLOCKED",   "Request blocked. 403 returned. LLM never called."],
-              ].map(([color, status, desc]) => (
-                <div key={status} style={{ display:"flex", gap:12, padding:"12px 16px", background:C.card, border:`1px solid ${C.border}`, borderRadius:6 }}>
-                  <span style={{ fontSize:9, padding:"2px 8px", borderRadius:3, background:`${color}11`, border:`1px solid ${color}33`, color, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, whiteSpace:"nowrap", alignSelf:"center" }}>{status}</span>
-                  <span style={{ fontSize:12, color:C.textMid }}>{desc}</span>
-                </div>
-              ))}
-            </div>
-
-            <h3 style={{ fontSize:16, color:C.text, marginBottom:12, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Health Check</h3>
-            <Code lang="bash">curl https://gateway.aivildev.com/health</Code>
+            <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:16 }}>
+              <b>Not available.</b> There is currently no AIVIL gateway. Do not point your LLM client at it. Use the REST API, MCP server or npm SDK to audit actions.
+            </p>
           </Section>
 
           {/* Agent keys */}
@@ -397,8 +354,8 @@ curl -X POST https://api.aivildev.com/agents/AGT-ID/keys/KEY-ID/rotate -H "Autho
 
 # Revoke
 curl -X POST https://api.aivildev.com/agents/AGT-ID/keys/KEY-ID/revoke -H "Authorization: Bearer $AIVIL_ADMIN_KEY"`}</Code>
-            <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginTop:12 }}>
-              The same actions are in the dashboard (the KEYS button on each agent) and in the SDK: <code>createAgentKey</code>, <code>listAgentKeys</code>, <code>rotateAgentKey</code>, <code>revokeAgentKey</code>.
+            <p style={{ fontSize:14, color:C.text, lineHeight:1.8, marginTop:12, marginBottom:16, padding:"12px 16px", border:`1px solid ${C.gold}`, borderRadius:6 }}>
+              <b>REST API and dashboard only.</b> The REST calls above create, list, rotate and revoke agent keys, and the dashboard does the same (the KEYS button on each agent). The published npm package <code>aivil</code> (2.3.2) has no agent-key methods.
             </p>
             <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginTop:12 }}>
               <b>Upgrading:</b> existing keys are admin keys and keep working. An agent that still holds one is not restricted until you switch it to an agent key and remove the admin key from everywhere the agent can read.
@@ -622,17 +579,16 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
             </div>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>When AIVIL gives no verdict</h3>
+            <p style={{ fontSize:14, color:C.text, lineHeight:1.8, marginTop:12, marginBottom:16, padding:"12px 16px", border:`1px solid ${C.gold}`, borderRadius:6 }}>
+              <b>Warning: fallback &quot;approve&quot; approves without checking.</b> In the published <code>aivil</code> 2.3.2, setting <code>fallback: &quot;approve&quot;</code> is enough on its own. If the request times out or cannot connect, <code>audit()</code> returns <code>APPROVE</code> for any action of any amount. No policy, spending limit or human approval is checked, and there is no second setting that protects you. Keep the default.
+            </p>
             <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginBottom:12 }}>
-              Proceed only when the status is exactly APPROVED. On a timeout, connection failure, server error or unreadable answer, the SDK returns ESCALATE (or BLOCKED) with <code style={{ color:C.blue, fontFamily:"'JetBrains Mono',monospace" }}>fallback: true</code>. A refused request (4xx) throws an error.
+              Proceed only when the status is exactly <code>APPROVED</code>. On a timeout or connection failure, 2.3.2 returns your fallback with <code>fallback: true</code>: <code>ESCALATE</code> (default), <code>APPROVE</code> or <code>BLOCK</code> (not <code>BLOCKED</code>). A server error, a refused request (4xx) or an unreadable answer throws an error: treat it as not approved. A request that timed out is retried and may already have been recorded, so it can be counted twice.
             </p>
             <Code>{`const aivil = new AIVIL({
   apiKey: process.env.AIVIL_API_KEY,
-  fallback: "block",   // default: "escalate"
-})
-
-// Approving free actions (amount 0) while AIVIL is unreachable needs both options.
-// No policy or spending limit is checked for those actions.
-// { fallback: "approve", allowFallbackApproval: true }`}</Code>
+  fallback: "escalate",   // the default. "approve" lets every action through during an outage
+})`}</Code>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Get Audit Log</h3>
             <Code>{`const logs = await aivil.getAuditLog("AGT-A3F8C2E1", 50)`}</Code>
@@ -745,8 +701,6 @@ await aivil.reactivate("AGT-ID", "Reviewed and cleared")`}</Code>
               API: <code style={{ color:C.blue, fontFamily:"'JetBrains Mono',monospace" }}>https://api.aivildev.com</code>
               &nbsp;&nbsp;·&nbsp;&nbsp;
               MCP: <code style={{ color:C.purple, fontFamily:"'JetBrains Mono',monospace" }}>https://mcp.aivildev.com/mcp</code>
-              &nbsp;&nbsp;·&nbsp;&nbsp;
-              Gateway: <code style={{ color:C.green, fontFamily:"'JetBrains Mono',monospace" }}>https://gateway.aivildev.com</code>
             </p>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Authentication</h3>
@@ -831,6 +785,7 @@ const { agent } = await aivil.getOrCreate({
   name: "GPT Procurement Agent",
   role: "Procurement Specialist",
   owner: "Acme Corp",
+  jurisdiction: "Delaware_USA",
   policy: { spending_limit: 100 }
 })
 

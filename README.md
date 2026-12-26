@@ -56,7 +56,7 @@ if (verdict.status === "BLOCKED")   logAndStop(verdict.reason)
 - **Live dashboard** — See every decision in real time at aivildev.com/app
 - **MCP support** — Zero-code Claude integration via mcp.aivildev.com/mcp
 - **Rogue detection** — Auto-suspend agents that violate policy repeatedly
-- **Fails safe** — If AIVIL gives no verdict, the action is escalated, not approved
+- **Cautious by default** — If the SDK cannot reach AIVIL, the default answer is `ESCALATE` (changing `fallback` removes this, see below)
 
 ## Configuration
 
@@ -65,7 +65,7 @@ const aivil = new AIVIL({
   apiKey:   process.env.AIVIL_API_KEY,   // required
   timeout:  8000,                         // ms (default: 8000)
   retries:  2,                            // retry attempts (default: 2)
-  fallback: "escalate",                   // when there is no verdict: "escalate"|"block"|"approve"
+  fallback: "escalate",                   // if unreachable. "approve" approves everything: see the warning below
   debug:    false,                        // log all requests
 })
 ```
@@ -148,37 +148,40 @@ where policy->>'requires_human_signoff_over' = policy->>'spending_limit';
 
 ## When AIVIL gives no verdict
 
-Proceed only when `verdict.status === "APPROVED"`. `audit()` returns `APPROVED`, `ESCALATE` or `BLOCKED`, or throws.
+This describes the published npm package `aivil` 2.3.2.
+
+> **Warning: `fallback: "approve"` approves without checking.** It is enough on its own. If the request times out or cannot connect, `audit()` returns `APPROVE` for any action of any amount. No policy, spending limit or human approval is checked, and there is no second setting that protects you. Keep the default.
+
+Proceed only when `verdict.status === "APPROVED"`.
 
 | What happened | Result of `audit()` |
 |---|---|
-| Timeout or connection failure | the fallback: `ESCALATE` (default) or `BLOCKED` |
-| Server error (5xx), unreadable answer, no valid verdict, bad certificate | `ESCALATE`, or `BLOCKED` with `fallback: "block"` |
-| Request refused (4xx, including limits), or invalid SDK configuration or input | throws an `AIVILError` |
+| Timeout or connection failure | your fallback: `ESCALATE` (default), `APPROVE` or `BLOCK` (not `BLOCKED`), with `fallback: true` |
+| Server error (5xx), refused request (4xx, including limits), unreadable answer | throws an `AIVILError`, whatever the fallback is. Treat it as not approved |
 
-A fallback verdict has `fallback: true` and the flag `AIVIL_FALLBACK`.
-
-To let free actions through while AIVIL cannot be reached, you must set both options. **No policy is checked for those actions.** An action with an amount above 0 is never approved this way.
-
-```js
-new AIVIL({ apiKey, fallback: "approve", allowFallbackApproval: true })
-```
-
-This applies only to timeouts and connection failures. Without `allowFallbackApproval`, `"approve"` behaves as `"escalate"`.
-
-A request that changes something, `audit()` included, is retried only if no connection was made, so it cannot be counted twice. A request that timed out may still have been recorded.
+A request that timed out is retried and may already have been recorded, so one action can be counted twice.
 
 ## Admin keys and agent keys
 
 Your account key is an **admin key**: it can raise limits, reactivate a suspended agent and manage everything else. **Never give it to an agent.** Create one **agent key** per agent and give the agent only that.
 
-```js
-// In your own setup script, with the admin key
-const admin = new AIVIL({ apiKey: process.env.AIVIL_ADMIN_KEY })
-const { api_key } = await admin.createAgentKey(agent.id, "production")   // shown once
+Agent keys are managed through the REST API (or the **KEYS** button in the dashboard). The published npm package `aivil` (2.3.2) has no methods to create, list, rotate or revoke them.
 
-// In the agent, with its agent key
-const aivil = new AIVIL({ apiKey: process.env.AIVIL_API_KEY })           // aivil_agt_...
+```bash
+# With the admin key. The new agent key is shown once.
+curl -X POST https://api.aivildev.com/agents/AGT-ID/keys \
+  -H "Authorization: Bearer $AIVIL_ADMIN_KEY" -H "Content-Type: application/json" -d '{"name":"production"}'
+
+# List, rotate, revoke
+curl https://api.aivildev.com/agents/AGT-ID/keys -H "Authorization: Bearer $AIVIL_ADMIN_KEY"
+curl -X POST https://api.aivildev.com/agents/AGT-ID/keys/KEY-ID/rotate -H "Authorization: Bearer $AIVIL_ADMIN_KEY"
+curl -X POST https://api.aivildev.com/agents/AGT-ID/keys/KEY-ID/revoke -H "Authorization: Bearer $AIVIL_ADMIN_KEY"
+```
+
+Give the agent only its own key:
+
+```js
+const aivil = new AIVIL({ apiKey: process.env.AIVIL_API_KEY })  // aivil_agt_...
 await aivil.audit(agent.id, action)
 ```
 
@@ -190,7 +193,7 @@ await aivil.audit(agent.id, action)
 | | creating, listing, rotating or revoking keys |
 | reading, claiming and reporting its own approvals | approving or rejecting anything |
 
-Manage keys with `createAgentKey`, `listAgentKeys`, `rotateAgentKey` and `revokeAgentKey`, with the **KEYS** button in the dashboard, or with `POST /agents/:id/keys`, `.../keys/:keyId/rotate` and `.../keys/:keyId/revoke`. `getOrCreate` works with an agent key only when the agent already exists under that name.
+Manage keys with the **KEYS** button in the dashboard, or with `POST /agents/:id/keys`, `.../keys/:keyId/rotate` and `.../keys/:keyId/revoke`. `getOrCreate` works with an agent key only when the agent already exists under that name.
 
 **Existing keys are admin keys and keep working.** Until each agent is switched to an agent key, it can still change its own limits.
 
@@ -249,19 +252,18 @@ The address must be public: `https` on port 443, 80, 8080 or 8443, with no usern
 ## Error Handling
 
 ```js
-const { AIVILAuthError, AIVILPlanError, AIVILPermissionError } = require('aivil')
+const { AIVILAuthError, AIVILPlanError } = require('aivil')
 
 try {
   const verdict = await aivil.audit(agent.id, action)
 } catch (e) {
   if (e instanceof AIVILAuthError)    console.error("Invalid API key")
-  if (e instanceof AIVILPlanError)    console.error("Plan limit —", e.upgradeUrl)
-  if (e instanceof AIVILPermissionError) console.error("This needs an admin key")
+  if (e instanceof AIVILPlanError)    console.error("Refused (403):", e.message)  // plan limit, or an agent key doing an admin action
   // Any error means the action was not approved.
 }
 ```
 
-`audit()` does not throw on timeouts or outages; it returns the fallback. Other calls throw an `AIVILError` with code `NETWORK_ERROR`.
+On a timeout or connection failure `audit()` returns the fallback; on a server error it throws. Other calls throw an `AIVILError` with code `NETWORK_ERROR` when AIVIL cannot be reached.
 
 ## MCP Server (Claude)
 
