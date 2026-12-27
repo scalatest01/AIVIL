@@ -27,7 +27,7 @@ const FAQS = [
   },
   {
     q: "What is coming next?",
-    a: "Higher limits, team accounts, webhook notifications, audit history export, and enterprise compliance features. Paid plans are not open yet."
+    a: "Higher limits, team accounts, webhook notifications, audit history export, and features for larger teams. Paid plans are not open yet."
   },
 ];
 
@@ -66,7 +66,7 @@ export default function PricingPage() {
             <span style={{ fontStyle:"italic", color:C.gold }}>Simple forever.</span>
           </h1>
           <p style={{ fontSize:16, color:C.textMid, maxWidth:500, margin:"0 auto", lineHeight:1.8 }}>
-            AIVIL is in early access. Everything is free right now while we build the best AI agent compliance platform on earth.
+            AIVIL is in early access. Everything is free right now while we build the best AI agent oversight tool we can.
           </p>
         </div>
 
@@ -125,7 +125,7 @@ export default function PricingPage() {
               ["Team accounts", "Multiple developers on one organization"],
               ["Webhook notifications", "Real-time alerts to Slack, Discord, email"],
               ["Audit history export", "Download full audit logs as CSV or JSON"],
-              ["Enterprise compliance", "SSO, SLA, dedicated support, SOC2 docs"],
+              ["Enterprise features", "SSO, SLA, dedicated support"],
               ["LangGraph + CrewAI adapters", "Native integration with major agent frameworks"],
             ].map(([title, desc]) => (
               <div key={title} style={{ background:C.surface, border:`1px solid ${C.border}`, borderRadius:8, padding:"16px 18px" }}>

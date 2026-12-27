@@ -2,7 +2,7 @@
 
 > The civil registry for artificial intelligence.
 
-Give every AI agent a **registered ID**, **spending controls**, and a **tamper-proof audit trail**.
+Give every AI agent a **registered ID**, **spending controls**, and an **append-only audit trail**.
 
 [![npm version](https://img.shields.io/npm/v/aivil)](https://npmjs.com/package/aivil)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -59,12 +59,22 @@ if (verdict.status === "BLOCKED")   logAndStop(verdict.reason)
 
 - **Agent registry** — Every agent gets a registered ID and a `did:aivil` identifier; you may attach your own P-256 public key
 - **Policy engine** — Spending limits, blocked domains, allowed topics
-- **Audit trail** — Every decision logged, HMAC-signed, tamper-proof
-- **Live dashboard** — See every decision in real time at aivildev.com/app
+- **Audit trail** — Decisions are logged with a server signature; the database rejects edits and deletions (limits below)
+- **Live dashboard** — See decisions at aivildev.com/app
 - **MCP support** — Zero-code Claude integration via mcp.aivildev.com/mcp
 - **Rogue detection** — Auto-suspend agents that violate policy repeatedly. `rogue_detection: "manual"` stops the suspension and sends no alert
 - **Not enforced yet** — `enforcement_mode` (strict, balanced, permissive, custom) does not change behaviour, `max_requests_per_hour` is not enforced per agent, and `allowed_actions` is not enforced
 - **Cautious by default** — If the SDK cannot reach AIVIL, the default answer is `ESCALATE` (changing `fallback` removes this, see below)
+
+## What AIVIL does and does not do
+
+- **It depends on your agent.** AIVIL checks only what it is asked about, using what the agent sends. It does not perform, intercept or confirm actions.
+- **It enforces** the answer to each request, the daily limit across requests it approves, one claim per human approval, key permissions and separation between accounts in the API.
+- **Topic rules** match words in the description, not meaning.
+- **The audit log is append-only, not tamper-proof.** Database triggers reject changes, but the database administrator could remove them, and entries are not hash-chained.
+- **Signatures** use a secret only the server holds and cover status, agent ID, time and flags. They cannot be verified publicly.
+- **Not logged:** refusals for suspended or retired agents, failed agent signatures and rejected requests.
+- **No compliance claim.** AIVIL is not certified and does not make you compliant with the EU AI Act, GDPR or any law.
 
 ## Configuration
 

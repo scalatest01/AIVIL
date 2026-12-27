@@ -3,7 +3,7 @@
 ## ✅ v1.0.0 — Foundation (Shipped)
 - [x] Agent registry — IDs, optional developer-supplied public keys, DID documents, registration hashes
 - [x] Policy engine — spending limits, domain restrictions, topic filtering
-- [x] Audit trail — HMAC-signed, tamper-proof, immutable
+- [x] Audit trail — HMAC-signed verdicts, append-only log
 - [x] REST API — full CRUD for agents, audits, policies
 - [x] npm SDK — `aivil@2.2.0` with timeout, retry, fallback
 - [x] Dashboard — live feed, agent management, security screen

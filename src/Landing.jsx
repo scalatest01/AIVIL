@@ -29,18 +29,18 @@ const Reveal = ({ children, delay = 0, style = {} }) => {
 
 const PROBLEMS = [
   { icon: "?", title: "No Identity", desc: "Nobody knows who sent this agent request or who is responsible for its actions." },
-  { icon: "×", title: "No Accountability", desc: "When an agent makes a mistake costing thousands — there is no record. No proof. No answer." },
-  { icon: "∅", title: "No History", desc: "Has this agent behaved well before? Has it committed fraud? Zero information exists." },
+  { icon: "×", title: "No Accountability", desc: "When an agent makes a mistake costing thousands — there is no record. No answer." },
+  { icon: "∅", title: "No History", desc: "Has this agent behaved well before? What has it done before? Often, nobody can say." },
   { icon: "!", title: "No Control", desc: "Agents can spend, delete, and act without limits. No parent. No rules. No oversight." },
 ];
 
 const FEATURES = [
-  { icon: "⬡", label: "Birth Certificate", desc: "Permanent registry ID from the moment of creation." },
+  { icon: "⬡", label: "Birth Certificate", desc: "A registry ID and DID from the moment of creation." },
   { icon: "⊟", label: "Policy Engine", desc: "Spending limits, restricted domains, topic filters." },
-  { icon: "◈", label: "Financial Passport", desc: "Every penny tracked. ROI proven. Value measured." },
-  { icon: "⊠", label: "Legal Audit Trail", desc: "Tamper-proof. Signed. Defensible in court." },
-  { icon: "◉", label: "Trust Score", desc: "0-100 reputation built from real behavior over time." },
-  { icon: "⊞", label: "Life Record", desc: "Birth to retirement. Complete. Permanent. Immutable." },
+  { icon: "◈", label: "Financial Passport", desc: "Spend your agent reports is totalled and held to a daily limit." },
+  { icon: "⊠", label: "Audit Trail", desc: "Append-only decision log. Server-signed verdicts." },
+  { icon: "◉", label: "Trust Score", desc: "0-100 score that drops when an agent's requests are blocked." },
+  { icon: "⊞", label: "Life Record", desc: "Registration to retirement. Retiring keeps the history." },
 ];
 
 const CODE = `const AIVIL = require('aivil')
@@ -81,7 +81,7 @@ const TERMINAL_STEPS = [
   { delay: 6400, type: "cmd",     text: "await aivil.audit(agent.id, { type: 'transfer', amount: 50000, description: 'Wire transfer' })" },
   { delay: 7400, type: "blocked", text: "✕ BLOCKED — $50,000 exceeds spending limit of $100" },
   { delay: 8200, type: "cmd",     text: "await aivil.getAuditLog(agent.id)" },
-  { delay: 9000, type: "success", text: "✓ 3 decisions logged — cryptographically signed — immutable" },
+  { delay: 9000, type: "success", text: "✓ 3 decisions logged — server-signed — append-only" },
 ];
 
 function LiveTerminal() {
@@ -225,7 +225,7 @@ function LiveBoardDemo() {
             <span style={{ fontStyle:"italic", color:"#c9a84c" }}>In real time.</span>
           </h2>
           <p style={{ fontSize:15, color:"#6b7a9a", maxWidth:540, lineHeight:1.8, marginBottom:48, fontWeight:300 }}>
-            Every action your agent takes shows up live on your dashboard. Click any decision to see exactly why it was approved, escalated, or blocked.
+            Every decision AIVIL makes for your agent shows up on your dashboard. Click any decision to see exactly why it was approved, escalated, or blocked.
           </p>
         </Reveal>
 
@@ -393,14 +393,14 @@ export default function Landing() {
         </h1>
 
         <p style={{ fontSize: 18, color: "#6b7a9a", textAlign: "center", maxWidth: 580, lineHeight: 1.8, marginBottom: 24, fontWeight: 300 }}>
-          Uncontrolled AI agents burn money in runaway loops, leak data, and act without oversight. AIVIL stops this in 3 lines of code.
+          Uncontrolled AI agents burn money in runaway loops and act without oversight. AIVIL lets your agent check your limits before it acts, in 3 lines of code.
         </p>
 
         <div style={{ display: "flex", gap: 24, flexWrap: "wrap", justifyContent: "center", marginBottom: 40 }}>
           {[
             { icon: "✕", text: "Agent loops overnight → unexpected bill" },
-            { icon: "✕", text: "No audit trail → zero legal protection" },
-            { icon: "✕", text: "Agent acts unilaterally → data leak" },
+            { icon: "✕", text: "No audit trail → no record of what it did" },
+            { icon: "✕", text: "Agent acts unilaterally → nobody approved it" },
           ].map(({ icon, text }) => (
             <div key={text} style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <span style={{ color: "#ff4d6a", fontSize: 12 }}>{icon}</span>
@@ -471,7 +471,7 @@ export default function Landing() {
             <span style={{ fontStyle: "italic", color: "#c9a84c" }}>for every agent.</span>
           </h2>
           <p style={{ fontSize: 16, color: "#6b7a9a", maxWidth: 560, lineHeight: 1.8, marginBottom: 64, fontWeight: 300 }}>
-            From the moment an agent is born to the day it retires — AIVIL records everything. Identity, actions, spending, trust. Permanent. Immutable. Registry records are public.
+            From the moment an agent is born to the day it retires — AIVIL records each decision it is asked to make: action, amount, verdict and trust score. Registry records are public.
           </p>
         </Reveal>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16 }}>
