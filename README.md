@@ -13,6 +13,13 @@ Give every AI agent a **registered ID**, **spending controls**, and a **tamper-p
 npm install aivil
 ```
 
+> **Read before using the npm package.** `npm install aivil` installs 2.3.2, which is older than the server:
+> - Never set `fallback: "approve"`. It approves any action of any amount when AIVIL cannot be reached.
+> - Proceed only when `verdict.status === "APPROVED"`.
+> - It has no methods for approvals or agent keys. Use the REST API or the MCP server for those.
+>
+> Give an agent its own **agent key**, never your admin key. The example below creates an agent, which needs the admin key: run that part yourself, not inside the agent.
+
 ## Quick Start
 
 ```js
@@ -66,7 +73,7 @@ const aivil = new AIVIL({
   apiKey:   process.env.AIVIL_API_KEY,   // required
   timeout:  8000,                         // ms (default: 8000)
   retries:  2,                            // retry attempts (default: 2)
-  fallback: "escalate",                   // if unreachable. "approve" approves everything: see the warning below
+  fallback: "escalate",                   // keep this. Never "approve": see the warning below
   debug:    false,                        // log all requests
 })
 ```
@@ -160,7 +167,7 @@ Proceed only when `verdict.status === "APPROVED"`.
 | Timeout or connection failure | your fallback: `ESCALATE` (default), `APPROVE` or `BLOCK` (not `BLOCKED`), with `fallback: true` |
 | Server error (5xx), refused request (4xx, including limits), unreadable answer | throws an `AIVILError`, whatever the fallback is. Treat it as not approved |
 
-A request that timed out is retried and may already have been recorded, so one action can be counted twice.
+A request that timed out is sent again, up to three times in all. Each one may already have been recorded, so one action can be counted more than once. Set `retries: 0` to avoid this.
 
 ## Admin keys and agent keys
 

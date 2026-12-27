@@ -158,6 +158,9 @@ export default function DocsPage() {
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>1. Install</h3>
             <Code lang="bash">npm install aivil</Code>
+            <p role="note" style={{ fontSize:13, color:C.text, lineHeight:1.8, margin:"0 0 20px", padding:"12px 16px", border:`1px solid ${C.gold}`, borderRadius:6 }}>
+              <b>Read before using the npm package.</b> This installs <code>aivil</code> 2.3.2, which is older than the server. Never set <code>fallback: &quot;approve&quot;</code>: it approves any action of any amount when AIVIL cannot be reached. Proceed only when the status is exactly <code>APPROVED</code>. The package has no methods for approvals or agent keys: use the REST API or the MCP server for those. Creating an agent needs your admin key, so do it yourself and give the agent only its own agent key.
+            </p>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>2. Get your API key</h3>
             <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginBottom:12 }}>
@@ -583,11 +586,12 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
               <b>Warning: fallback &quot;approve&quot; approves without checking.</b> In the published <code>aivil</code> 2.3.2, setting <code>fallback: &quot;approve&quot;</code> is enough on its own. If the request times out or cannot connect, <code>audit()</code> returns <code>APPROVE</code> for any action of any amount. No policy, spending limit or human approval is checked, and there is no second setting that protects you. Keep the default.
             </p>
             <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginBottom:12 }}>
-              Proceed only when the status is exactly <code>APPROVED</code>. On a timeout or connection failure, 2.3.2 returns your fallback with <code>fallback: true</code>: <code>ESCALATE</code> (default), <code>APPROVE</code> or <code>BLOCK</code> (not <code>BLOCKED</code>). A server error, a refused request (4xx) or an unreadable answer throws an error: treat it as not approved. A request that timed out is retried and may already have been recorded, so it can be counted twice.
+              Proceed only when the status is exactly <code>APPROVED</code>. On a timeout or connection failure, 2.3.2 returns your fallback with <code>fallback: true</code>: <code>ESCALATE</code> (default), <code>APPROVE</code> or <code>BLOCK</code> (not <code>BLOCKED</code>). A server error, a refused request (4xx) or an unreadable answer throws an error: treat it as not approved. A request that timed out is sent again, up to three times in all, and may already have been recorded, so it can be counted more than once. Set <code>retries: 0</code> to avoid this.
             </p>
             <Code>{`const aivil = new AIVIL({
   apiKey: process.env.AIVIL_API_KEY,
-  fallback: "escalate",   // the default. "approve" lets every action through during an outage
+  fallback: "escalate",   // the default. Never "approve": it lets every action through during an outage
+  retries: 0,             // do not send an audit twice
 })`}</Code>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Get Audit Log</h3>

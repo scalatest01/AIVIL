@@ -1,5 +1,5 @@
-// H11: the SDK never reports APPROVED unless the server said so, or the developer
-// opted in and the server could not be reached. No database needed.
+// H11: the SDK never reports APPROVED unless the server said so, about this agent.
+// No option and no failure approves. No database needed.
 const http = require("http");
 const https = require("https");
 const path = require("path");
@@ -16,7 +16,7 @@ const load = () => {
 const AIVIL = load();
 
 const scenario = (fn) => async () => {
-  const s = { hits: [], reply: () => [200, '{"success":true,"verdict":{"status":"APPROVED"}}'] };
+  const s = { hits: [], reply: () => [200, '{"success":true,"verdict":{"status":"APPROVED","agent_id":"AGT-1"}}'] };
   const server = http.createServer((req, res) => {
     s.hits.push(`${req.method} ${req.url}`);
     const answer = s.reply();
@@ -30,6 +30,7 @@ const scenario = (fn) => async () => {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   s.url = `http://127.0.0.1:${server.address().port}`;
   s.sdk = (extra) => new AIVIL({ apiKey: "test-key", baseUrl: s.url, timeout: 300, retries: 0, ...extra });
+  // Everything an earlier version needed to approve during an outage.
   s.approving = (extra) => s.sdk({ fallback: "approve", allowFallbackApproval: true, ...extra });
   const warn = console.warn;
   console.warn = () => {};
@@ -56,8 +57,8 @@ const run = (sdk, opts) => sdk.audit("AGT-1", action, opts);
 module.exports = [
   ["a verdict from the server is passed on", scenario(async (s) => {
     for (const status of ["APPROVED", "ESCALATE", "BLOCKED"]) {
-      s.reply = () => [200, JSON.stringify({ success: true, verdict: { status, audit_id: "a1" } })];
-      assert.deepEqual(await run(s.sdk()), { status, audit_id: "a1" });
+      s.reply = () => [200, JSON.stringify({ success: true, verdict: { status, audit_id: "a1", agent_id: "AGT-1" } })];
+      assert.deepEqual(await run(s.sdk()), { status, audit_id: "a1", agent_id: "AGT-1" });
     }
     assert.deepEqual(s.hits, Array(3).fill("POST /agents/AGT-1/audit"));
     assert.equal((await run(s.sdk(), null)).status, "BLOCKED"); // opts = null
@@ -80,20 +81,46 @@ module.exports = [
     }
   })],
 
-  ["the opt-in approves only when the server never answered", scenario(async (s) => {
-    for (const reply of ["silent", "reset"]) {
+  ["no option approves when the server never answered, however small the action", scenario(async (s) => {
+    const free = [{ type: "search" }, { type: "read", amount: 0 }, { type: "purchase", amount: 1 }];
+    const down = await closedPort();
+    for (const reply of ["silent", "reset", "down"]) {
       s.reply = () => reply;
-      const v = await run(s.approving());
-      assert.equal(v.status, "APPROVED", reply);
-      assert.deepEqual(v.flags, ["AIVIL_FALLBACK", "SERVICE_UNREACHABLE"]);
-      assert.equal((await run(s.approving(), { fallback: "block" })).status, "BLOCKED");
+      for (const sent of free) {
+        const sdk = s.approving(reply === "down" ? { baseUrl: down } : {});
+        for (const v of [await sdk.audit("AGT-1", sent), await sdk.audit("AGT-1", sent, { fallback: "approve" })]) {
+          assert.equal(v.status, "ESCALATE", reply);
+          assert.deepEqual(v.flags, ["AIVIL_FALLBACK", "SERVICE_UNREACHABLE"]);
+        }
+        assert.equal((await sdk.audit("AGT-1", sent, { fallback: "block" })).status, "BLOCKED");
+      }
     }
-    assert.equal((await run(s.approving({ baseUrl: await closedPort() }))).status, "APPROVED");
-    // Headers arrived, the body did not: the server did answer.
+    // Headers arrived, the body did not.
     for (const status of [200, 500]) {
       s.reply = () => [status, "{", true];
       assert.equal((await run(s.approving())).status, "ESCALATE", `stalled ${status}`);
     }
+  })],
+
+  ["an approval needs success, this agent and no sign-off flag", scenario(async (s) => {
+    const ok = { status: "APPROVED", agent_id: "AGT-1" };
+    for (const body of [{ verdict: ok }, { success: "true", verdict: ok }, { success: true, verdict: { status: "APPROVED" } },
+      { success: true, verdict: { ...ok, agent_id: "AGT-2" } }, { success: true, verdict: { ...ok, flags: ["NEEDS_SIGNOFF"] } },
+      { success: true, verdict: { ...ok, flags: "NEEDS_SIGNOFF" } }]) {
+      s.reply = () => [200, JSON.stringify(body)];
+      assert.equal((await run(s.approving())).status, "ESCALATE", JSON.stringify(body));
+    }
+  })],
+
+  ["an approval request or claim the server did not confirm throws", scenario(async (s) => {
+    for (const body of ["{}", '{"success":true}', '{"success":true,"approval":{"id":"other","status":"approved"}}',
+      '{"approval":{"id":"r1","status":"approved"}}', '{"claimed":true,"approval_id":"r1"}', '{"success":true,"claimed":true,"approval_id":"other"}']) {
+      s.reply = () => [200, body];
+      await assert.rejects(s.sdk().getApproval("AGT-1", "r1"), (e) => e.code === "BAD_RESPONSE", body);
+      await assert.rejects(s.sdk().claimApproval("AGT-1", "r1", action), (e) => e.code === "BAD_RESPONSE", body);
+    }
+    s.reply = () => "silent";
+    await assert.rejects(s.sdk().claimApproval("AGT-1", "r1", action), (e) => e.code === "NETWORK_ERROR");
   })],
 
   ["a server error or an unusable answer never approves", scenario(async (s) => {
@@ -139,14 +166,13 @@ module.exports = [
     assert.deepEqual(s.hits, []);
   })],
 
-  ["only a known network failure can lead to approval", scenario(async (s) => {
+  ["no kind of network failure approves", scenario(async (s) => {
     const real = global.fetch;
     const failing = (code) => async () => { throw Object.assign(new TypeError("fetch failed"), { cause: { code } }); };
     try {
-      for (const [code, status] of [["ENOTFOUND", "APPROVED"], ["CERT_HAS_EXPIRED", "ESCALATE"],
-        ["DEPTH_ZERO_SELF_SIGNED_CERT", "ESCALATE"], [undefined, "ESCALATE"]]) {
+      for (const code of ["ENOTFOUND", "ECONNREFUSED", "ETIMEDOUT", "CERT_HAS_EXPIRED", "DEPTH_ZERO_SELF_SIGNED_CERT", undefined]) {
         global.fetch = failing(code);
-        assert.equal((await run(s.approving())).status, status, String(code));
+        assert.equal((await run(s.approving())).status, "ESCALATE", String(code));
       }
     } finally { global.fetch = real; }
   })],
