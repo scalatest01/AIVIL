@@ -218,7 +218,7 @@ module.exports = [
   }],
 
   ["the SDK reports a refused operation as a permission error", scenario(async (s, { agentKey, mine }) => {
-    const AIVIL = require(path.join(ROOT, "index.js"));
+    const AIVIL = require(path.join(ROOT, "sdk", "index.js"));
     const sdk = new AIVIL({ apiKey: agentKey, baseUrl: s.url });
     assert.equal((await sdk.audit(mine, { type: "search" })).status, "APPROVED");
     assert.equal((await sdk.getAgent(mine)).id, mine);
@@ -230,7 +230,7 @@ module.exports = [
   })],
 
   ["the SDK manages agent keys with an admin key", scenario(async (s, { admin, mine }) => {
-    const AIVIL = require(path.join(ROOT, "index.js"));
+    const AIVIL = require(path.join(ROOT, "sdk", "index.js"));
     const sdk = new AIVIL({ apiKey: admin, baseUrl: s.url });
     const { key } = await sdk.createAgentKey(mine, "sdk");
     const rotated = await sdk.rotateAgentKey(mine, key.id);

@@ -2,7 +2,7 @@
 // what was asked, once, and never past the daily limit.
 const fs = require("fs");
 const path = require("path");
-const AIVIL = require("../../../index.js");
+const AIVIL = require("../../../sdk/index.js");
 const { boot, rows, assert, ROOT } = require("../helpers");
 
 const PASSWORD = "local-test-password";

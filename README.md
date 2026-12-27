@@ -168,7 +168,7 @@ where policy->>'requires_human_signoff_over' = policy->>'spending_limit';
 
 ## When AIVIL gives no verdict
 
-The published npm package and the SDK in this repository behave differently. `npm install aivil` gives you the published one.
+The published npm package and the SDK in this repository (version 3.0.0, not yet published) behave differently. `npm install aivil` gives you the published one.
 
 In both, proceed only when `verdict.status === "APPROVED"`.
 
@@ -183,7 +183,7 @@ In both, proceed only when `verdict.status === "APPROVED"`.
 
 A request that timed out is sent again, up to three times in all. Each one may already have been recorded, so one action can be counted more than once. Set `retries: 0` to avoid this.
 
-### In this repository: not yet published
+### Version 3.0.0, in [`sdk/`](sdk/): not yet published
 
 There is no approving fallback. `fallback` can be `"escalate"` (default) or `"block"` (`"blocked"` also works, in any letter case). Any other value, including `"approve"`, is treated as `"escalate"`; the SDK warns about this only for the constructor setting.
 

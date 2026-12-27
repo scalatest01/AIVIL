@@ -1,5 +1,6 @@
 // H11: the SDK never reports APPROVED unless the server said so, about this agent.
 // No option and no failure approves. No database needed.
+const fs = require("fs");
 const http = require("http");
 const https = require("https");
 const path = require("path");
@@ -10,7 +11,7 @@ const { ROOT } = require("../helpers");
 const load = () => {
   const real = https.request;
   https.request = () => ({ on() {}, end() {}, destroy() {} });
-  try { return require(path.join(ROOT, "index.js")); }
+  try { return require(path.join(ROOT, "sdk", "index.js")); }
   finally { https.request = real; }
 };
 const AIVIL = load();
@@ -54,7 +55,67 @@ const closedPort = async () => {
 const action = { type: "search" };
 const run = (sdk, opts) => sdk.audit("AGT-1", action, opts);
 
+// What the update check prints when npm's latest is the given version.
+const notice = (latest) => {
+  const file = path.join(ROOT, "sdk", "index.js");
+  const real = { get: https.request, log: console.log, exists: fs.existsSync, write: fs.writeFileSync };
+  let printed = "";
+  https.request = (options, onResponse) => ({
+    on() {}, destroy() {},
+    end() {
+      const listeners = {};
+      onResponse({ on: (name, fn) => { listeners[name] = fn; } });
+      listeners.data(JSON.stringify({ version: latest }));
+      listeners.end();
+    },
+  });
+  console.log = (text) => (printed += text);
+  fs.existsSync = () => false;
+  fs.writeFileSync = () => {};
+  delete require.cache[require.resolve(file)];
+  try { require(file); }
+  finally {
+    https.request = real.get;
+    console.log = real.log;
+    fs.existsSync = real.exists;
+    fs.writeFileSync = real.write;
+    delete require.cache[require.resolve(file)];
+  }
+  return printed;
+};
+
 module.exports = [
+  ["the version matches the package", async () => {
+    assert.equal(AIVIL.VERSION, require(path.join(ROOT, "sdk", "package.json")).version);
+  }],
+
+  ["only a newer release is announced", async () => {
+    for (const older of ["2.3.2", "3.0.0", "3.0.0-beta.1", "not a version"]) assert.equal(notice(older), "", older);
+    for (const newer of ["3.0.1", "3.1.0", "10.0.0"]) assert.match(notice(newer), /Update available/, newer);
+  }],
+
+  ["no fallback setting approves during an outage or a bad answer", scenario(async (s) => {
+    const settings = ["approve", "APPROVE", "approved", "APPROVED", "Approved", "allow", "block", "escalate", "", true, 1, {}];
+    const answers = [
+      [500, '{"error":"x"}'], [502, "<html>"], [200, "not json"], [200, "{}"], [200, "null"],
+      [200, '{"success":false,"verdict":{"status":"APPROVED","agent_id":"AGT-1"}}'],
+      [200, '{"success":true,"verdict":{"status":"APPROVED","agent_id":"AGT-2"}}'],
+      [500, '{"success":true,"verdict":{"status":"APPROVED","agent_id":"AGT-1"}}'],
+      "reset",
+    ];
+    const down = await closedPort();
+    for (const fallback of settings) {
+      for (const answer of answers) {
+        s.reply = () => answer;
+        for (const verdict of [await run(s.sdk({ fallback })), await run(s.sdk(), { fallback })]) {
+          assert.ok(["ESCALATE", "BLOCKED"].includes(verdict.status), `${String(fallback)} ${answer}: ${verdict.status}`);
+          assert.equal(verdict.fallback, true);
+        }
+      }
+      assert.notEqual((await run(s.sdk({ fallback, baseUrl: down }))).status, "APPROVED");
+    }
+  })],
+
   ["a verdict from the server is passed on", scenario(async (s) => {
     for (const status of ["APPROVED", "ESCALATE", "BLOCKED"]) {
       s.reply = () => [200, JSON.stringify({ success: true, verdict: { status, audit_id: "a1", agent_id: "AGT-1" } })];

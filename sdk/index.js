@@ -1,15 +1,14 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// AIVIL — AI Vital Identity Layer  v2.3.2
+// AIVIL — AI Vital Identity Layer  v3.0.0
 // npm install aivil
 // The civil registry for artificial intelligence
 // Open source · MIT · github.com/scalatest01/AIVIL
-// Not yet published: this differs from the `aivil` 2.3.2 on npm. See
-// "When AIVIL gives no verdict" in README.md.
+// This is the source of the `aivil` npm package. See README.md beside this file.
 // ─────────────────────────────────────────────────────────────────────────────
 
 "use strict";
 
-const AIVIL_VERSION   = "2.3.2";
+const AIVIL_VERSION   = "3.0.0";
 const DEFAULT_API     = "https://api.aivildev.com";
 const DEFAULT_TIMEOUT = 8000;
 const MAX_RETRIES     = 2;
@@ -110,6 +109,15 @@ const segment = (value, name) => {
 };
 
 // ─── VERSION CHECK ───────────────────────────────────────────────────────────
+// Only a newer release is announced: npm's "latest" can be older than this copy.
+const isNewer = (latest, current) => {
+  const parts = (v) => /^(\d+)\.(\d+)\.(\d+)$/.exec(v)?.slice(1).map(Number);
+  const a = parts(latest), b = parts(current);
+  if (!a || !b) return false;
+  const i = a.findIndex((n, k) => n !== b[k]);
+  return i >= 0 && a[i] > b[i];
+};
+
 const checkForUpdates = () => {
   try {
     const https = require("https");
@@ -120,7 +128,7 @@ const checkForUpdates = () => {
       res.on("end", () => {
         try {
           const latest = JSON.parse(data).version;
-          if (latest && latest !== AIVIL_VERSION) {
+          if (isNewer(latest, AIVIL_VERSION)) {
             console.log(
               `\n  [AIVIL] Update available: ${AIVIL_VERSION} → ${latest}` +
               `\n  Run: npm install aivil@latest\n`

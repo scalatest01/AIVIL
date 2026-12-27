@@ -1,0 +1,32 @@
+{
+  "name": "aivil",
+  "version": "3.0.0",
+  "description": "SDK for AIVIL: policy checks, human approval and an audit log for AI agents",
+  "main": "index.js",
+  "files": [
+    "index.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "MIT",
+  "author": "AIVIL",
+  "homepage": "https://aivildev.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/scalatest01/AIVIL.git",
+    "directory": "sdk"
+  },
+  "bugs": {
+    "url": "https://github.com/scalatest01/AIVIL/issues"
+  },
+  "keywords": [
+    "ai",
+    "agents",
+    "policy",
+    "human-in-the-loop",
+    "audit"
+  ]
+}

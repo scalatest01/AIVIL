@@ -4,7 +4,7 @@ const os = require("os");
 const path = require("path");
 const http = require("http");
 const { spawn } = require("child_process");
-const AIVIL = require("../../../index.js");
+const AIVIL = require("../../../sdk/index.js");
 const { boot, rows, assert, ROOT } = require("../helpers");
 
 const agentOf = async (s, id) => (await rows(s, `select * from agents where id = '${id}'`))[0];
