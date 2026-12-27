@@ -66,7 +66,7 @@ if (verdict.status === "BLOCKED")   logAndStop(verdict.reason)
 - **MCP support** — No SDK needed: give Claude an agent key and an instruction to ask AIVIL before acting
 - **Rogue detection** — Auto-suspend agents that violate policy repeatedly. `rogue_detection: "manual"` stops the suspension and sends no alert
 - **Not enforced yet** — `enforcement_mode` (strict, balanced, permissive, custom) does not change behaviour, `max_requests_per_hour` is not enforced per agent, and `allowed_actions` is not enforced
-- **Cautious by default** — If the SDK cannot reach AIVIL, the default answer is `ESCALATE` (changing `fallback` removes this, see below)
+- **Cautious by default** — If the SDK cannot reach AIVIL, the default answer is `ESCALATE`. In the published 2.3.2, changing `fallback` can remove this (see below)
 
 ## What AIVIL does and does not do
 
@@ -85,7 +85,7 @@ const aivil = new AIVIL({
   apiKey:   process.env.AIVIL_API_KEY,   // required
   timeout:  8000,                         // ms (default: 8000)
   retries:  2,                            // retry attempts (default: 2)
-  fallback: "escalate",                   // keep this. Never "approve": see the warning below
+  fallback: "escalate",                   // "escalate" or "block". In 2.3.2, never "approve": see below
   debug:    false,                        // log all requests
 })
 ```
@@ -168,18 +168,31 @@ where policy->>'requires_human_signoff_over' = policy->>'spending_limit';
 
 ## When AIVIL gives no verdict
 
-This describes the published npm package `aivil` 2.3.2.
+The published npm package and the SDK in this repository behave differently. `npm install aivil` gives you the published one.
 
-> **Warning: `fallback: "approve"` approves without checking.** It is enough on its own. If the request times out or cannot connect, `audit()` returns `APPROVE` for any action of any amount. No policy, spending limit or human approval is checked, and there is no second setting that protects you. Keep the default.
+In both, proceed only when `verdict.status === "APPROVED"`.
 
-Proceed only when `verdict.status === "APPROVED"`.
+### Published on npm: `aivil` 2.3.2
 
-| What happened | Result of `audit()` |
+> **Warning: in 2.3.2, `fallback: "approve"` approves without checking.** It is enough on its own. If the request times out or cannot connect, `audit()` returns `APPROVE` for any action of any amount. No policy, spending limit or human approval is checked, and there is no second setting that protects you. Keep the default.
+
+| What happened | Result of `audit()` in 2.3.2 |
 |---|---|
 | Timeout or connection failure | your fallback: `ESCALATE` (default), `APPROVE` or `BLOCK` (not `BLOCKED`), with `fallback: true` |
 | Server error (5xx), refused request (4xx, including limits), unreadable answer | throws an `AIVILError`, whatever the fallback is. Treat it as not approved |
 
 A request that timed out is sent again, up to three times in all. Each one may already have been recorded, so one action can be counted more than once. Set `retries: 0` to avoid this.
+
+### In this repository: not yet published
+
+There is no approving fallback. `fallback` accepts only `"escalate"` (default) or `"block"`. Any other value, including `"approve"`, logs a warning and is treated as `"escalate"`.
+
+| What happened | Result of `audit()` |
+|---|---|
+| No verdict: timeout, connection failure, server error (5xx), unreadable or invalid answer | your fallback, `ESCALATE` or `BLOCKED`, with `fallback: true` |
+| Refused request (4xx: bad key, plan limit, invalid action) | throws an `AIVILError`. Treat it as not approved |
+
+An audit request is sent again only if it never reached AIVIL, so a retry is not counted twice.
 
 ## Admin keys and agent keys
 
@@ -283,7 +296,7 @@ try {
 }
 ```
 
-On a timeout or connection failure `audit()` returns the fallback; on a server error it throws. Other calls throw an `AIVILError` with code `NETWORK_ERROR` when AIVIL cannot be reached.
+On a timeout or connection failure `audit()` returns the fallback. On a server error, the published 2.3.2 throws and the SDK in this repository returns the fallback (see [When AIVIL gives no verdict](#when-aivil-gives-no-verdict)). Other calls throw an `AIVILError` with code `NETWORK_ERROR` when AIVIL cannot be reached.
 
 ## MCP Server (Claude)
 

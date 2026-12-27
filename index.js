@@ -4,7 +4,7 @@
 // The civil registry for artificial intelligence
 // Open source forever · MIT · github.com/scalatest01/AIVIL
 // Not yet published: this differs from the `aivil` 2.3.2 on npm. See
-// docs/SDK-PUBLISHING.md.
+// "When AIVIL gives no verdict" in README.md.
 // ─────────────────────────────────────────────────────────────────────────────
 
 "use strict";
