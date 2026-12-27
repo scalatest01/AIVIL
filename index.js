@@ -2,7 +2,7 @@
 // AIVIL — AI Vital Identity Layer  v2.3.2
 // npm install aivil
 // The civil registry for artificial intelligence
-// Open source forever · MIT · github.com/scalatest01/AIVIL
+// Open source · MIT · github.com/scalatest01/AIVIL
 // Not yet published: this differs from the `aivil` 2.3.2 on npm. See
 // "When AIVIL gives no verdict" in README.md.
 // ─────────────────────────────────────────────────────────────────────────────

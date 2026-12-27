@@ -18,8 +18,8 @@ const FAQS = [
     a: "Your agents stay active but additional audits are paused until the next month resets. You will receive an email notification at 80% usage so you are never surprised."
   },
   {
-    q: "Will it stay free forever?",
-    a: "The free tier will always exist. When we introduce paid plans, existing free users will be grandfathered in. We will give plenty of notice before any changes."
+    q: "Will it stay free?",
+    a: "AIVIL is free during early access. Paid plans are not open yet, and we have not set their terms."
   },
   {
     q: "Do you store my private keys?",
@@ -63,7 +63,7 @@ export default function PricingPage() {
           <div style={{ fontSize:11, color:C.gold, fontFamily:"'JetBrains Mono',monospace", letterSpacing:4, marginBottom:16 }}>PRICING</div>
           <h1 style={{ fontFamily:"'Playfair Display',serif", fontSize:52, color:C.text, fontWeight:400, lineHeight:1.15, marginBottom:16 }}>
             Free while we build.<br/>
-            <span style={{ fontStyle:"italic", color:C.gold }}>Simple forever.</span>
+            <span style={{ fontStyle:"italic", color:C.gold }}>Simple pricing.</span>
           </h1>
           <p style={{ fontSize:16, color:C.textMid, maxWidth:500, margin:"0 auto", lineHeight:1.8 }}>
             AIVIL is in early access. Everything is free right now while we build the best AI agent oversight tool we can.
@@ -161,7 +161,7 @@ export default function PricingPage() {
             {[
               ["🔒", "Key handling", "Private keys are never stored. Optional P-256 action signatures. Verdicts carry a server signature."],
               ["⚡", "Up in 5 minutes", "npm install aivil and you are live. No infrastructure setup. No credit card."],
-              ["🌍", "MIT license", "Full source on GitHub. Use it anywhere. Build anything on top. No vendor lock-in. Ever."],
+              ["🌍", "MIT license", "Full source on GitHub. Use and modify it under the MIT license."],
             ].map(([icon, title, desc]) => (
               <div key={title} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:"24px 20px", textAlign:"center" }}>
                 <div style={{ fontSize:28, marginBottom:12 }}>{icon}</div>

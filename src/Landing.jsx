@@ -430,7 +430,7 @@ export default function Landing() {
           {[...Array(8)].map((_, i) => (
             <div key={i} style={{ display: "flex", alignItems: "center", gap: 40 }}>
               <span style={{ fontSize: 10, color: "#c9a84c", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 3 }}>✦ AGENT REGISTRY</span>
-              <span style={{ fontSize: 10, color: "#3a4a6a", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 2 }}>OPEN SOURCE FOREVER</span>
+              <span style={{ fontSize: 10, color: "#3a4a6a", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 2 }}>OPEN SOURCE · MIT</span>
               <span style={{ fontSize: 10, color: "#c9a84c", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 3 }}>✦ BUILT FOR HUMANITY</span>
               <span style={{ fontSize: 10, color: "#3a4a6a", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 2 }}>npm install aivil</span>
             </div>
@@ -559,7 +559,7 @@ export default function Landing() {
               "Every intelligence deserves an identity. Every action deserves a record."
             </h2>
             <p style={{ fontSize: 16, color: "#4a5a7a", lineHeight: 1.9, marginBottom: 48, fontWeight: 300 }}>
-              We are building the civil registry for the second population on earth. Open source forever. Because the trust layer for AI should belong to everyone.
+              We are building the civil registry for the second population on earth. Open source under the MIT license. Because the trust layer for AI should belong to everyone.
             </p>
             <div style={{ display: "flex", gap: 16, justifyContent: "center", flexWrap: "wrap" }}>
               <button onClick={() => window.goToSignup()} style={{ background: "#c9a84c", color: "#05080f", padding: "14px 36px", borderRadius: 4, fontSize: 12, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 500, border: "none", cursor: "pointer" }}>
@@ -583,7 +583,7 @@ export default function Landing() {
       <footer style={{ borderTop: "1px solid #0d1525", padding: "40px 48px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16 }}>
         <div>
           <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 20, color: "#c9a84c", letterSpacing: 3, marginBottom: 4 }}>AIVIL</div>
-          <div style={{ fontSize: 11, color: "#2a3a5a", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1 }}>© 2026 · MIT License · Open source forever</div>
+          <div style={{ fontSize: 11, color: "#2a3a5a", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1 }}>© 2026 · MIT License · Open source</div>
         </div>
         <div style={{ fontSize: 12, color: "#2a3a5a", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1, textAlign: "right" }}>
           Registered agents. Recorded decisions.
