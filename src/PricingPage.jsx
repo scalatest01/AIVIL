@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { InfoLinks } from "./InfoPages";
 
 const C = {
   bg:"#04060c", surface:"#080c14", card:"#0d1220",
@@ -219,11 +220,12 @@ export default function PricingPage() {
       </div>
 
       {/* FOOTER */}
-      <div style={{ borderTop:`1px solid ${C.border}`, padding:"24px 48px", display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+      <div style={{ borderTop:`1px solid ${C.border}`, padding:"24px 48px", display:"flex", justifyContent:"space-between", alignItems:"center", flexWrap:"wrap", gap:16 }}>
         <div style={{ fontFamily:"'Playfair Display',serif", fontSize:16, color:C.gold, letterSpacing:3 }}>AIVIL</div>
         <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>
           Questions? <a href="mailto:support@aivildev.com" style={{ color:C.gold }}>support@aivildev.com</a>
         </div>
+        <InfoLinks />
       </div>
     </div>
   );

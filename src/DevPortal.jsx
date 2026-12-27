@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { InfoLinks } from "./InfoPages";
 
 const API = "https://api.aivildev.com";
 
@@ -154,6 +155,7 @@ export default function DevPortal() {
             {inp("email", "EMAIL", "email", "you@company.com")}
             <ErrorBox/>
             <Btn label={loading ? "CREATING ACCOUNT…" : "CREATE ACCOUNT →"} onClick={handleRegister} disabled={loading}/>
+            <div style={{ marginTop: 14 }}><InfoLinks /></div>
             <div style={{ textAlign: "center", fontSize: 12, color: C.textDim, fontFamily: "'JetBrains Mono',monospace" }}>
               Already have an account?{" "}
               <span onClick={() => reset("login")} style={{ color: C.gold, cursor: "pointer" }}>Sign in</span>

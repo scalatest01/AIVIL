@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import VulnerabilityScanner from "./VulnerabilityScanner";
+import { InfoLinks } from "./InfoPages";
 const useInView = (threshold = 0.15) => {
   const ref = useRef(null);
   const [inView, setInView] = useState(false); 
@@ -588,6 +589,7 @@ export default function Landing() {
         <div style={{ fontSize: 12, color: "#2a3a5a", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1, textAlign: "right" }}>
           Registered agents. Recorded decisions.
         </div>
+        <InfoLinks />
       </footer>
     </div>
   );

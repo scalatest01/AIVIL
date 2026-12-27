@@ -6,7 +6,7 @@ const running = (h) => h.page.evaluate(() => typeof window.gtag === "function" |
 
 module.exports = [
   withApp("analytics loads on public pages only", async (h) => {
-    for (const where of ["/app", "/signup", "/signup#forgot", "/reset-password", "/app/", "/anything-else"]) {
+    for (const where of ["/app", "/signup", "/signup#forgot", "/reset-password", "/app/", "/anything-else", "/beta", "/limitations", "/privacy", "/terms"]) {
       await h.goto(where);
       await rendered(h);
       // An unknown path shows the home page, and is still not tracked.

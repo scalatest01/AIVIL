@@ -6,6 +6,7 @@ import DocsPage from "./DocsPage";
 import PricingPage from "./PricingPage";
 import ResetPasswordPage from "./ResetPasswordPage";
 import AgentProfilePage from "./AgentProfilePage";
+import InfoPage, { INFO_LINKS } from "./InfoPages";
 
 const getPage = () => {
   const path = window.location.pathname;
@@ -15,6 +16,8 @@ const getPage = () => {
   if (path === "/pricing" || path === "/pricing/") return "pricing";
   if (path === "/reset-password" || path === "/reset-password/") return "reset-password";
   if (path.startsWith("/agent/")) return "agent";
+  const info = INFO_LINKS.find(([href]) => path === href || path === `${href}/`);
+  if (info) return info[0].slice(1);
   return "landing";
 };
 
@@ -40,5 +43,6 @@ if (page === "docs") return <DocsPage />;
 if (page === "pricing") return <PricingPage />;
 if (page === "reset-password") return <ResetPasswordPage />;
 if (page === "agent") return <AgentProfilePage />;
+if (INFO_LINKS.some(([href]) => href === `/${page}`)) return <InfoPage page={page} />;
 return <Landing />;
 }
