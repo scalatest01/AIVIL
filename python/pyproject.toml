@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aivil-python"
+version = "2.0.0"
+description = "SDK for AIVIL: policy checks, human approval and an audit log for AI agents"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.8"
+dependencies = ["requests>=2.28.0"]
+authors = [{ name = "AIVIL" }]
+
+[project.urls]
+Homepage = "https://aivildev.com"
+Source = "https://github.com/scalatest01/AIVIL/tree/main/python"
+
+[tool.setuptools]
+packages = ["aivil"]
