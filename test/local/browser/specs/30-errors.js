@@ -407,7 +407,7 @@ module.exports = [
       await h.goto(where);
       await h.page.waitForSelector("a[href]");
       const bad = await h.page.evaluate(() => {
-        const known = ["/", "/app", "/signup", "/signup#register", "/docs", "/pricing"];
+        const known = ["/", "/app", "/signup", "/signup#register", "/docs", "/pricing", "/beta", "/limitations", "/privacy", "/terms"];
         return [...document.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")).filter((href) =>
           href.startsWith("#") ? !document.getElementById(href.slice(1)) : href.startsWith("/") && !known.includes(href));
       });
