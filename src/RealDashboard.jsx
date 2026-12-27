@@ -236,7 +236,7 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
               style={{ width:"100%", background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"8px 12px", fontFamily:"'JetBrains Mono',monospace", resize:"none" }}/>
           </div>
           <div style={{ marginBottom:16 }}>
-            <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:5 }}>JURISDICTION</div>
+            <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:5 }}>JURISDICTION (LABEL ONLY)</div>
             <select value={form.jurisdiction} onChange={e=>up("jurisdiction",e.target.value)}
               style={{ width:"100%", background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"8px 12px", fontFamily:"'JetBrains Mono',monospace" }}>
               <option>Delaware_USA</option><option>California_USA</option><option>EU_GDPR</option><option>UK_GDPR</option><option>Singapore</option>

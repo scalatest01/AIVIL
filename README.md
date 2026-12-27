@@ -4,6 +4,8 @@
 
 Give every AI agent a **registered ID**, **spending controls**, and an **append-only audit trail**.
 
+**AIVIL is a policy check your agent asks before it acts. It does not block the action itself: your agent's code must obey the answer.**
+
 [![npm version](https://img.shields.io/npm/v/aivil)](https://npmjs.com/package/aivil)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -57,11 +59,11 @@ if (verdict.status === "BLOCKED")   logAndStop(verdict.reason)
 
 ## Features
 
-- **Agent registry** — Every agent gets a registered ID and a `did:aivil` identifier; you may attach your own P-256 public key
+- **Agent registry** — Every agent gets a registered ID and a `did:aivil` identifier (neither verifies real-world identity); you may attach your own P-256 public key
 - **Policy engine** — Spending limits, blocked domains, allowed topics
 - **Audit trail** — Decisions are logged with a server signature; the database rejects edits and deletions (limits below)
 - **Live dashboard** — See decisions at aivildev.com/app
-- **MCP support** — Zero-code Claude integration via mcp.aivildev.com/mcp
+- **MCP support** — No SDK needed: give Claude an agent key and an instruction to ask AIVIL before acting
 - **Rogue detection** — Auto-suspend agents that violate policy repeatedly. `rogue_detection: "manual"` stops the suspension and sends no alert
 - **Not enforced yet** — `enforcement_mode` (strict, balanced, permissive, custom) does not change behaviour, `max_requests_per_hour` is not enforced per agent, and `allowed_actions` is not enforced
 - **Cautious by default** — If the SDK cannot reach AIVIL, the default answer is `ESCALATE` (changing `fallback` removes this, see below)
@@ -73,7 +75,7 @@ if (verdict.status === "BLOCKED")   logAndStop(verdict.reason)
 - **Topic rules** match words in the description, not meaning.
 - **The audit log is append-only, not tamper-proof.** Database triggers reject changes, but the database administrator could remove them, and entries are not hash-chained.
 - **Signatures** use a secret only the server holds and cover status, agent ID, time and flags. They cannot be verified publicly.
-- **Not logged:** refusals for suspended or retired agents, failed agent signatures and rejected requests.
+- **Not logged:** refusals for suspended or retired agents, failed or uncheckable agent signatures, requests rejected before a decision (bad input, wrong key, monthly or rate limit) and demo-key checks.
 - **No compliance claim.** AIVIL is not certified and does not make you compliant with the EU AI Act, GDPR or any law.
 
 ## Configuration
@@ -285,7 +287,7 @@ On a timeout or connection failure `audit()` returns the fallback; on a server e
 
 ## MCP Server (Claude)
 
-Add to Claude Desktop config — zero code required:
+Claude needs an **agent key** (never your admin key), which it passes to each AIVIL tool, and an instruction to ask AIVIL before acting. AIVIL cannot make Claude ask or obey. Add to Claude Desktop config:
 
 ```json
 {

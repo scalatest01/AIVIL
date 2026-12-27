@@ -361,7 +361,7 @@ class AIVIL {
   // ─── AUDIT ───────────────────────────────────────────────────────────────
   /**
    * Audit an agent action BEFORE executing it.
-   * Every decision is logged to your dashboard in real time.
+   * Policy decisions appear on your dashboard. Some refusals are not logged.
    *
    * Proceed only when status is exactly "APPROVED". When the server gives no
    * verdict (unreachable, server error, unreadable answer) the result is the

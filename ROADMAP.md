@@ -7,7 +7,7 @@
 - [x] REST API — full CRUD for agents, audits, policies
 - [x] npm SDK — `aivil@2.2.0` with timeout, retry, fallback
 - [x] Dashboard — live feed, agent management, security screen
-- [x] MCP server — zero-code Claude integration
+- [x] MCP server — Claude integration without the SDK
 - [x] Rogue detection — trust scores, auto-suspend
 
 ## 🚧 v1.1.0 — Integrations (Next)

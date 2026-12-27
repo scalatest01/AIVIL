@@ -28,17 +28,17 @@ const Reveal = ({ children, delay = 0, style = {} }) => {
 };
 
 const PROBLEMS = [
-  { icon: "?", title: "No Identity", desc: "Nobody knows who sent this agent request or who is responsible for its actions." },
-  { icon: "×", title: "No Accountability", desc: "When an agent makes a mistake costing thousands — there is no record. No answer." },
+  { icon: "?", title: "No Agent ID", desc: "Requests carry no agent ID, so they are hard to trace." },
+  { icon: "×", title: "No Record", desc: "When an agent makes a mistake costing thousands — there is no record. No answer." },
   { icon: "∅", title: "No History", desc: "Has this agent behaved well before? What has it done before? Often, nobody can say." },
-  { icon: "!", title: "No Control", desc: "Agents can spend, delete, and act without limits. No parent. No rules. No oversight." },
+  { icon: "!", title: "No Rules", desc: "Agents can spend, delete and act with no check first. No rules. No review." },
 ];
 
 const FEATURES = [
-  { icon: "⬡", label: "Birth Certificate", desc: "A registry ID and DID from the moment of creation." },
+  { icon: "⬡", label: "Birth Certificate", desc: "A registry ID and DID. They do not verify real-world identity." },
   { icon: "⊟", label: "Policy Engine", desc: "Spending limits, restricted domains, topic filters." },
-  { icon: "◈", label: "Financial Passport", desc: "Spend your agent reports is totalled and held to a daily limit." },
-  { icon: "⊠", label: "Audit Trail", desc: "Append-only decision log. Server-signed verdicts." },
+  { icon: "◈", label: "Financial Passport", desc: "Approvals stop at your daily limit for the spend your agent reports." },
+  { icon: "⊠", label: "Audit Trail", desc: "Append-only decision log. Verdicts carry a server signature." },
   { icon: "◉", label: "Trust Score", desc: "0-100 score that drops when an agent's requests are blocked." },
   { icon: "⊞", label: "Life Record", desc: "Registration to retirement. Retiring keeps the history." },
 ];
@@ -81,7 +81,7 @@ const TERMINAL_STEPS = [
   { delay: 6400, type: "cmd",     text: "await aivil.audit(agent.id, { type: 'transfer', amount: 50000, description: 'Wire transfer' })" },
   { delay: 7400, type: "blocked", text: "✕ BLOCKED — $50,000 exceeds spending limit of $100" },
   { delay: 8200, type: "cmd",     text: "await aivil.getAuditLog(agent.id)" },
-  { delay: 9000, type: "success", text: "✓ 3 decisions logged — server-signed — append-only" },
+  { delay: 9000, type: "success", text: "✓ 3 decisions logged — see them in your dashboard" },
 ];
 
 function LiveTerminal() {
@@ -225,7 +225,7 @@ function LiveBoardDemo() {
             <span style={{ fontStyle:"italic", color:"#c9a84c" }}>In real time.</span>
           </h2>
           <p style={{ fontSize:15, color:"#6b7a9a", maxWidth:540, lineHeight:1.8, marginBottom:48, fontWeight:300 }}>
-            Every decision AIVIL makes for your agent shows up on your dashboard. Click any decision to see exactly why it was approved, escalated, or blocked.
+            Your agent's policy decisions show up on your dashboard. Click any decision to see exactly why it was approved, escalated, or blocked.
           </p>
         </Reveal>
 
@@ -395,6 +395,9 @@ export default function Landing() {
         <p style={{ fontSize: 18, color: "#6b7a9a", textAlign: "center", maxWidth: 580, lineHeight: 1.8, marginBottom: 24, fontWeight: 300 }}>
           Uncontrolled AI agents burn money in runaway loops and act without oversight. AIVIL lets your agent check your limits before it acts, in 3 lines of code.
         </p>
+        <p style={{ fontSize:14, color:"#c9a84c", maxWidth:560, margin:"0 auto 24px", lineHeight:1.7 }}>
+          AIVIL is a policy check your agent asks before it acts. It does not block the action itself: your agent's code must obey the answer.
+        </p>
 
         <div style={{ display: "flex", gap: 24, flexWrap: "wrap", justifyContent: "center", marginBottom: 40 }}>
           {[
@@ -441,7 +444,7 @@ export default function Landing() {
           <div style={{ fontSize: 10, color: "#c9a84c", letterSpacing: 4, fontFamily: "'JetBrains Mono',monospace", marginBottom: 16 }}>THE PROBLEM</div>
           <h2 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: "clamp(36px,5vw,64px)", fontWeight: 300, lineHeight: 1.2, marginBottom: 20, maxWidth: 700 }}>
             Millions of agents.<br />
-            <span style={{ fontStyle: "italic", color: "#c9a84c" }}>Zero accountability.</span>
+            <span style={{ fontStyle: "italic", color: "#c9a84c" }}>Little visibility.</span>
           </h2>
           <p style={{ fontSize: 16, color: "#6b7a9a", maxWidth: 560, lineHeight: 1.8, marginBottom: 64, fontWeight: 300 }}>
             AI agents are making decisions, spending money, and affecting lives right now. But nobody knows who they are, what they have done, or who is responsible when they go wrong.
@@ -467,11 +470,11 @@ export default function Landing() {
         <Reveal>
           <div style={{ fontSize: 10, color: "#c9a84c", letterSpacing: 4, fontFamily: "'JetBrains Mono',monospace", marginBottom: 16 }}>THE SOLUTION</div>
           <h2 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: "clamp(36px,5vw,64px)", fontWeight: 300, lineHeight: 1.2, marginBottom: 20 }}>
-            A complete life record<br />
-            <span style={{ fontStyle: "italic", color: "#c9a84c" }}>for every agent.</span>
+            A decision record<br />
+            <span style={{ fontStyle: "italic", color: "#c9a84c" }}>for your agents.</span>
           </h2>
           <p style={{ fontSize: 16, color: "#6b7a9a", maxWidth: 560, lineHeight: 1.8, marginBottom: 64, fontWeight: 300 }}>
-            From the moment an agent is born to the day it retires — AIVIL records each decision it is asked to make: action, amount, verdict and trust score. Registry records are public.
+            From the moment an agent is born to the day it retires — AIVIL logs the policy decisions it makes: action, amount and verdict. Some refusals, such as for a suspended agent, are not logged. Registry records are public.
           </p>
         </Reveal>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16 }}>
@@ -540,7 +543,7 @@ export default function Landing() {
               Check if an agent is registered.
             </h2>
             <p style={{ fontSize: 15, color: "#6b7a9a", marginBottom: 36, lineHeight: 1.8 }}>
-              Enter any AIVIL agent ID to see its registry record, status and trust score. No account needed.
+              Enter any AIVIL agent ID to see its registry record, status and trust score. No account needed. A record does not verify who is behind the agent.
             </p>
             <VerifySearch />
           </Reveal>
@@ -553,7 +556,7 @@ export default function Landing() {
           <Reveal>
             <div style={{ fontSize: 10, color: "#c9a84c", letterSpacing: 4, fontFamily: "'JetBrains Mono',monospace", marginBottom: 24 }}>THE MISSION</div>
             <h2 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: "clamp(32px,5vw,64px)", fontWeight: 300, fontStyle: "italic", lineHeight: 1.3, marginBottom: 32, color: "#e2e8f0" }}>
-              "Every intelligence deserves an identity. Every action deserves accountability."
+              "Every intelligence deserves an identity. Every action deserves a record."
             </h2>
             <p style={{ fontSize: 16, color: "#4a5a7a", lineHeight: 1.9, marginBottom: 48, fontWeight: 300 }}>
               We are building the civil registry for the second population on earth. Open source forever. Because the trust layer for AI should belong to everyone.
@@ -583,7 +586,7 @@ export default function Landing() {
           <div style={{ fontSize: 11, color: "#2a3a5a", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1 }}>© 2026 · MIT License · Open source forever</div>
         </div>
         <div style={{ fontSize: 12, color: "#2a3a5a", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1, textAlign: "right" }}>
-          Every agent. Registered. Accountable. Alive.
+          Registered agents. Recorded decisions.
         </div>
       </footer>
     </div>

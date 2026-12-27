@@ -68,6 +68,9 @@ export default function PricingPage() {
           <p style={{ fontSize:16, color:C.textMid, maxWidth:500, margin:"0 auto", lineHeight:1.8 }}>
             AIVIL is in early access. Everything is free right now while we build the best AI agent oversight tool we can.
           </p>
+          <p style={{ fontSize:14, color:"#c9a84c", maxWidth:560, margin:"0 auto 24px", lineHeight:1.7 }}>
+            AIVIL is a policy check your agent asks before it acts. It does not block the action itself: your agent's code must obey the answer.
+          </p>
         </div>
 
         {/* SINGLE PLAN CARD */}
@@ -86,10 +89,10 @@ export default function PricingPage() {
               {[
                 ["5 agents", "Create and manage up to 5 AI agents"],
                 ["1,000 audits / month", "Policy checks, verdicts, and audit logs"],
-                ["Agent registry", "Agent IDs, DIDs, optional public key"],
+                ["Agent registry", "IDs and DIDs (not identity verification), optional public key"],
                 ["Full policy engine", "Spending limits, domain rules, topic filters"],
                 ["Live dashboard", "Real-time audit feed and agent monitoring"],
-                ["MCP server", "Zero-code Claude integration"],
+                ["MCP server", "Claude needs an agent key and an instruction to ask first"],
                 ["API access", "Full REST API + npm SDK"],
                 ["MIT license", "Use it anywhere, build anything on top"],
               ].map(([title, desc]) => (
@@ -156,7 +159,7 @@ export default function PricingPage() {
         <div style={{ maxWidth:900, margin:"0 auto 80px", padding:"0 40px" }}>
           <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(220px, 1fr))", gap:16 }}>
             {[
-              ["🔒", "Secure by default", "Private keys are never stored. Optional P-256 action signatures. Verdicts carry a server signature."],
+              ["🔒", "Key handling", "Private keys are never stored. Optional P-256 action signatures. Verdicts carry a server signature."],
               ["⚡", "Up in 5 minutes", "npm install aivil and you are live. No infrastructure setup. No credit card."],
               ["🌍", "MIT license", "Full source on GitHub. Use it anywhere. Build anything on top. No vendor lock-in. Ever."],
             ].map(([icon, title, desc]) => (

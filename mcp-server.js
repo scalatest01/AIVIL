@@ -166,7 +166,7 @@ const TOOLS = [
   },
   {
     name: "aivil_suspend_agent",
-    description: "Needs an admin key. Suspend a rogue or misbehaving agent immediately. Agent cannot act until reactivated.",
+    description: "Needs an admin key. Suspend a rogue or misbehaving agent. AIVIL then answers BLOCKED to its audit requests until it is reactivated. This cannot stop an agent that acts without asking.",
     inputSchema: {
       type: "object",
       properties: {

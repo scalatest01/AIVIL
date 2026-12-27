@@ -229,7 +229,7 @@ export default function DevPortal() {
         )}
 
         <div style={{ textAlign: "center", marginTop: 24, fontSize: 10, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1 }}>
-          Every agent. Registered. Accountable. Alive.
+          Registered agents. Recorded decisions.
         </div>
       </div>
     </div>
