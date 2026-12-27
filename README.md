@@ -185,7 +185,7 @@ A request that timed out is sent again, up to three times in all. Each one may a
 
 ### In this repository: not yet published
 
-There is no approving fallback. `fallback` accepts only `"escalate"` (default) or `"block"`. Any other value, including `"approve"`, logs a warning and is treated as `"escalate"`.
+There is no approving fallback. `fallback` can be `"escalate"` (default) or `"block"` (`"blocked"` also works, in any letter case). Any other value, including `"approve"`, is treated as `"escalate"`; the SDK warns about this only for the constructor setting.
 
 | What happened | Result of `audit()` |
 |---|---|
