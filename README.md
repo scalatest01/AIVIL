@@ -16,7 +16,7 @@ npm install aivil
 ```
 
 > **Read before using the npm package.** `npm install aivil` installs 2.3.2, which is older than the server:
-> - Never set `fallback: "approve"`. It approves any action of any amount when AIVIL cannot be reached.
+> - Leave `fallback` at its default. `"approve"` or `"approved"` lets any action of any amount through when AIVIL cannot be reached.
 > - Proceed only when `verdict.status === "APPROVED"`.
 > - It has no methods for approvals or agent keys. Use the REST API or the MCP server for those.
 >
@@ -174,7 +174,7 @@ In both, proceed only when `verdict.status === "APPROVED"`.
 
 ### Published on npm: `aivil` 2.3.2
 
-> **Warning: in 2.3.2, `fallback: "approve"` approves without checking.** It is enough on its own. If the request times out or cannot connect, `audit()` returns `APPROVE` for any action of any amount. No policy, spending limit or human approval is checked, and there is no second setting that protects you. Keep the default.
+> **Warning: in 2.3.2, `fallback: "approve"` approves without checking.** It is enough on its own. If the request times out or cannot connect, `audit()` returns `APPROVE` for any action of any amount. No policy, spending limit or human approval is checked, and there is no second setting that protects you. `"approved"` is worse: it returns `APPROVED`. The Python package `aivil-python` 1.0.0 does the same with `fallback_behavior`. Keep the default.
 
 | What happened | Result of `audit()` in 2.3.2 |
 |---|---|
@@ -193,6 +193,10 @@ There is no approving fallback. `fallback` can be `"escalate"` (default) or `"bl
 | Refused request (4xx: bad key, plan limit, invalid action) | throws an `AIVILError`. Treat it as not approved |
 
 An audit request is sent again only if it never reached AIVIL, so a retry is not counted twice.
+
+## Python
+
+The source of the Python SDK is in [`python/`](python/) (version 2.0.0, not yet published). PyPI still serves 1.0.0: leave its `fallback_behavior` at the default.
 
 ## Admin keys and agent keys
 

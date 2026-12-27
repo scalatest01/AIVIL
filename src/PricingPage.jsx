@@ -27,8 +27,8 @@ const FAQS = [
     a: "Never. You create your own key pair and give AIVIL only the public key. You are responsible for securing your private key."
   },
   {
-    q: "What is coming next?",
-    a: "Higher limits, team accounts, webhook notifications, audit history export, and features for larger teams. Paid plans are not open yet."
+    q: "What is not available yet?",
+    a: "Higher limits, team accounts, audit history export and paid plans. None is promised or dated."
   },
 ];
 
@@ -111,7 +111,7 @@ export default function PricingPage() {
               GET STARTED FREE →
             </a>
             <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", marginTop:10 }}>
-              Takes 2 minutes · No credit card
+              No credit card
             </div>
           </div>
         </div>
@@ -119,17 +119,17 @@ export default function PricingPage() {
         {/* COMING SOON */}
         <div style={{ maxWidth:700, margin:"0 auto 80px", padding:"0 40px" }}>
           <h2 style={{ fontFamily:"'Playfair Display',serif", fontSize:32, color:C.text, fontWeight:400, textAlign:"center", marginBottom:8 }}>
-            More coming soon
+            Not available yet
           </h2>
-          <div style={{ width:40, height:2, background:C.gold, margin:"0 auto 32px", borderRadius:1 }}/>
+          <div style={{ width:40, height:2, background:C.gold, margin:"0 auto 16px", borderRadius:1 }}/>
+          <p style={{ fontSize:12, color:C.textMid, textAlign:"center", marginBottom:24 }}>Ideas we are considering. None is promised or dated.</p>
 
           <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
             {[
-              ["Higher limits", "50+ agents, 50,000+ audits for growing teams"],
+              ["Higher limits", "More agents and audits per month"],
               ["Team accounts", "Multiple developers on one organization"],
-              ["Webhook notifications", "Real-time alerts to Slack, Discord, email"],
               ["Audit history export", "Download full audit logs as CSV or JSON"],
-              ["Enterprise features", "SSO, SLA, dedicated support"],
+              ["Single sign-on", "Sign in with your company account"],
               ["LangGraph + CrewAI adapters", "Native integration with major agent frameworks"],
             ].map(([title, desc]) => (
               <div key={title} style={{ background:C.surface, border:`1px solid ${C.border}`, borderRadius:8, padding:"16px 18px" }}>
@@ -161,7 +161,7 @@ export default function PricingPage() {
           <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(220px, 1fr))", gap:16 }}>
             {[
               ["🔒", "Key handling", "Private keys are never stored. Optional P-256 action signatures. Verdicts carry a server signature."],
-              ["⚡", "Up in 5 minutes", "npm install aivil and you are live. No infrastructure setup. No credit card."],
+              ["⚡", "Nothing to host", "Use the REST API, MCP server or npm SDK. No credit card."],
               ["🌍", "MIT license", "Full source on GitHub. Use and modify it under the MIT license."],
             ].map(([icon, title, desc]) => (
               <div key={title} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:"24px 20px", textAlign:"center" }}>
