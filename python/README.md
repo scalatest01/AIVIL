@@ -5,8 +5,8 @@ the request against the agent's policy, and your code obeys the answer.
 
 AIVIL cannot stop an agent that acts without asking.
 
-This README describes version 2.0.0. If PyPI shows an older version, 2.0.0 has not been
-published yet. **Do not use 1.0.0 with `fallback_behavior` other than the default.**
+**Upgrade from 1.0.0.** In 1.0.0, a `fallback_behavior` setting could report an approval
+without any check.
 
 ```bash
 pip install "aivil-python>=2"

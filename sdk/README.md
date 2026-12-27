@@ -5,8 +5,8 @@ request against the agent's policy, and your code obeys the answer.
 
 AIVIL cannot stop an agent that acts without asking.
 
-This README describes version 3.0.0. If `npm view aivil version` shows an older version,
-3.0.0 has not been published yet, and `npm install aivil` installs different code.
+**Upgrade from any version before 3.0.0.** In 2.3.2, a `fallback` setting could report an
+approval without any check.
 
 ## Install
 

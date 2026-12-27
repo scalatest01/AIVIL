@@ -16,8 +16,7 @@
   "homepage": "https://aivildev.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/scalatest01/AIVIL.git",
-    "directory": "sdk"
+    "url": "git+https://github.com/scalatest01/AIVIL.git"
   },
   "bugs": {
     "url": "https://github.com/scalatest01/AIVIL/issues"

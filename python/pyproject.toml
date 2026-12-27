@@ -15,7 +15,7 @@ authors = [{ name = "AIVIL" }]
 
 [project.urls]
 Homepage = "https://aivildev.com"
-Source = "https://github.com/scalatest01/AIVIL/tree/main/python"
+Source = "https://github.com/scalatest01/AIVIL"
 
 [tool.setuptools]
 packages = ["aivil"]
