@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { accountChanged } from "./dashboardSession";
 
 const API = "https://api.aivildev.com";
 
@@ -58,6 +59,7 @@ export default function ResetPasswordPage() {
         return;
       }
 
+      accountChanged();
       setSuccess(true);
     } catch(e) {
       setError("Cannot connect to server. Please try again.");
