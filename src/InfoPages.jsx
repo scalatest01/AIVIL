@@ -69,8 +69,8 @@ const PAGES = {
         "Refusals for suspended or retired agents, failed signatures, rejected input, wrong keys, rate limits and demo checks are not logged.",
       ]],
       ["SDKs", [
-        "The npm package aivil 2.3.2 and the PyPI package aivil-python 1.0.0 are older than the server. With a non-default fallback setting they can report an approval when AIVIL cannot be reached. Leave the fallback at its default.",
-        "Neither published package can request, claim or report a human approval. Use the REST API or MCP.",
+        "Use npm aivil 3.0.0 or later and PyPI aivil-python 2.0.0 or later. Older versions can report an approval without any check when a fallback setting is changed.",
+        "The Python package has no human-approval methods. Use the npm package, the REST API or MCP.",
       ]],
       ["Service", [
         "One API server, no uptime promise and no status page.",

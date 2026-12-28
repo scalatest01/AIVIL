@@ -5,7 +5,7 @@
 - [x] Policy engine — spending limits, domain restrictions, topic filtering
 - [x] Audit trail — HMAC-signed verdicts, append-only log
 - [x] REST API — full CRUD for agents, audits, policies
-- [x] npm SDK — timeout, retry and a fallback that never approves (3.0.0, not yet published)
+- [x] npm SDK — timeout, retry and a fallback that never approves (3.0.0)
 - [x] Dashboard — live feed, agent management, security screen
 - [x] MCP server — Claude integration without the SDK
 - [x] Rogue detection — trust scores, auto-suspend
