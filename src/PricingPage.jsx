@@ -15,7 +15,7 @@ const FAQS = [
   },
   {
     q: "What happens when I hit 1,000 audits?",
-    a: "Your agents stay active but additional audits are paused until the next month resets. You will receive an email notification at 80% usage so you are never surprised."
+    a: "Your agents stay active but additional audits are paused until the next month resets."
   },
   {
     q: "Will it stay free forever?",
