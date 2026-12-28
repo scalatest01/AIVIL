@@ -18,16 +18,16 @@ const FAQS = [
     a: "Your agents stay active but additional audits are paused until the next month resets."
   },
   {
-    q: "Will it stay free forever?",
-    a: "The free tier will always exist. When we introduce paid plans, existing free users will be grandfathered in. We will give plenty of notice before any changes."
+    q: "Will it stay free?",
+    a: "AIVIL is free during early access. Paid plans are not open yet, and we have not set their terms."
   },
   {
     q: "Do you store my private keys?",
     a: "Never. You create your own key pair and give AIVIL only the public key. You are responsible for securing your private key."
   },
   {
-    q: "What is coming next?",
-    a: "Higher limits, team accounts, webhook notifications, audit history export, and enterprise compliance features. Paid plans are not open yet."
+    q: "What is not available yet?",
+    a: "Higher limits, team accounts, audit history export and paid plans. None is promised or dated."
   },
 ];
 
@@ -63,10 +63,13 @@ export default function PricingPage() {
           <div style={{ fontSize:11, color:C.gold, fontFamily:"'JetBrains Mono',monospace", letterSpacing:4, marginBottom:16 }}>PRICING</div>
           <h1 style={{ fontFamily:"'Playfair Display',serif", fontSize:52, color:C.text, fontWeight:400, lineHeight:1.15, marginBottom:16 }}>
             Free while we build.<br/>
-            <span style={{ fontStyle:"italic", color:C.gold }}>Simple forever.</span>
+            <span style={{ fontStyle:"italic", color:C.gold }}>Simple pricing.</span>
           </h1>
           <p style={{ fontSize:16, color:C.textMid, maxWidth:500, margin:"0 auto", lineHeight:1.8 }}>
-            AIVIL is in early access. Everything is free right now while we build the best AI agent compliance platform on earth.
+            AIVIL is in early access. Everything is free right now while we build the best AI agent oversight tool we can.
+          </p>
+          <p style={{ fontSize:14, color:"#c9a84c", maxWidth:560, margin:"0 auto 24px", lineHeight:1.7 }}>
+            AIVIL is a policy check your agent asks before it acts. It does not block the action itself: your agent's code must obey the answer.
           </p>
         </div>
 
@@ -86,10 +89,10 @@ export default function PricingPage() {
               {[
                 ["5 agents", "Create and manage up to 5 AI agents"],
                 ["1,000 audits / month", "Policy checks, verdicts, and audit logs"],
-                ["Agent registry", "Agent IDs, DIDs, optional public key"],
+                ["Agent registry", "IDs and DIDs (not identity verification), optional public key"],
                 ["Full policy engine", "Spending limits, domain rules, topic filters"],
                 ["Live dashboard", "Real-time audit feed and agent monitoring"],
-                ["MCP server", "Zero-code Claude integration"],
+                ["MCP server", "Claude needs an agent key and an instruction to ask first"],
                 ["API access", "Full REST API + npm SDK"],
                 ["MIT license", "Use it anywhere, build anything on top"],
               ].map(([title, desc]) => (
@@ -107,7 +110,7 @@ export default function PricingPage() {
               GET STARTED FREE →
             </a>
             <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", marginTop:10 }}>
-              Takes 2 minutes · No credit card
+              No credit card
             </div>
           </div>
         </div>
@@ -115,17 +118,17 @@ export default function PricingPage() {
         {/* COMING SOON */}
         <div style={{ maxWidth:700, margin:"0 auto 80px", padding:"0 40px" }}>
           <h2 style={{ fontFamily:"'Playfair Display',serif", fontSize:32, color:C.text, fontWeight:400, textAlign:"center", marginBottom:8 }}>
-            More coming soon
+            Not available yet
           </h2>
-          <div style={{ width:40, height:2, background:C.gold, margin:"0 auto 32px", borderRadius:1 }}/>
+          <div style={{ width:40, height:2, background:C.gold, margin:"0 auto 16px", borderRadius:1 }}/>
+          <p style={{ fontSize:12, color:C.textMid, textAlign:"center", marginBottom:24 }}>Ideas we are considering. None is promised or dated.</p>
 
           <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
             {[
-              ["Higher limits", "50+ agents, 50,000+ audits for growing teams"],
+              ["Higher limits", "More agents and audits per month"],
               ["Team accounts", "Multiple developers on one organization"],
-              ["Webhook notifications", "Real-time alerts to Slack, Discord, email"],
               ["Audit history export", "Download full audit logs as CSV or JSON"],
-              ["Enterprise compliance", "SSO, SLA, dedicated support, SOC2 docs"],
+              ["Single sign-on", "Sign in with your company account"],
               ["LangGraph + CrewAI adapters", "Native integration with major agent frameworks"],
             ].map(([title, desc]) => (
               <div key={title} style={{ background:C.surface, border:`1px solid ${C.border}`, borderRadius:8, padding:"16px 18px" }}>
@@ -156,9 +159,9 @@ export default function PricingPage() {
         <div style={{ maxWidth:900, margin:"0 auto 80px", padding:"0 40px" }}>
           <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(220px, 1fr))", gap:16 }}>
             {[
-              ["🔒", "Secure by default", "Private keys are never stored. Optional P-256 action signatures. Verdicts carry a server signature."],
-              ["⚡", "Up in 5 minutes", "npm install aivil and you are live. No infrastructure setup. No credit card."],
-              ["🌍", "MIT license", "Full source on GitHub. Use it anywhere. Build anything on top. No vendor lock-in. Ever."],
+              ["🔒", "Key handling", "Private keys are never stored. Optional P-256 action signatures. Verdicts carry a server signature."],
+              ["⚡", "Nothing to host", "Use the REST API, MCP server or npm SDK. No credit card."],
+              ["🌍", "MIT license", "Full source on GitHub. Use and modify it under the MIT license."],
             ].map(([icon, title, desc]) => (
               <div key={title} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:"24px 20px", textAlign:"center" }}>
                 <div style={{ fontSize:28, marginBottom:12 }}>{icon}</div>
@@ -216,7 +219,7 @@ export default function PricingPage() {
       </div>
 
       {/* FOOTER */}
-      <div style={{ borderTop:`1px solid ${C.border}`, padding:"24px 48px", display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+      <div style={{ borderTop:`1px solid ${C.border}`, padding:"24px 48px", display:"flex", justifyContent:"space-between", alignItems:"center", flexWrap:"wrap", gap:16 }}>
         <div style={{ fontFamily:"'Playfair Display',serif", fontSize:16, color:C.gold, letterSpacing:3 }}>AIVIL</div>
         <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>
           Questions? <a href="mailto:support@aivildev.com" style={{ color:C.gold }}>support@aivildev.com</a>

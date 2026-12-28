@@ -137,10 +137,13 @@ export default function DocsPage() {
           <div style={{ marginBottom:64 }}>
             <div style={{ fontSize:11, color:C.gold, fontFamily:"'JetBrains Mono',monospace", letterSpacing:3, marginBottom:12 }}>AIVIL DOCUMENTATION</div>
             <h1 style={{ fontFamily:"'Playfair Display',serif", fontSize:48, color:C.text, fontWeight:400, lineHeight:1.2, marginBottom:16 }}>
-              Build accountable<br/>AI agents.
+              Add policy checks to<br/>AI agents.
             </h1>
             <p style={{ fontSize:15, color:C.textMid, lineHeight:1.8, maxWidth:600, marginBottom:24 }}>
-              AIVIL gives every AI agent a registered ID, a policy engine, and a tamper-proof audit trail. Open source. Production grade. Built for humanity.
+              AIVIL gives every AI agent a registered ID, a policy engine, and an append-only audit trail. Open source. Built for humanity.
+            </p>
+            <p style={{ fontSize:14, color:"#c9a84c", maxWidth:560, margin:"0 0 24px", lineHeight:1.7 }}>
+              AIVIL is a policy check your agent asks before it acts. It does not block the action itself: your agent's code must obey the answer.
             </p>
             <div style={{ display:"flex", gap:10 }}>
               <Badge label="v1.0.2" color={C.gold}/>
@@ -158,6 +161,9 @@ export default function DocsPage() {
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>1. Install</h3>
             <Code lang="bash">npm install aivil</Code>
+            <p role="note" style={{ fontSize:13, color:C.text, lineHeight:1.8, margin:"0 0 20px", padding:"12px 16px", border:`1px solid ${C.gold}`, borderRadius:6 }}>
+              <b>Before you start.</b> Use <code>aivil</code> 3.0.0 or later. Proceed only when the status is exactly <code>APPROVED</code>. Creating an agent needs your admin key, so do it yourself and give the agent only its own agent key.
+            </p>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>2. Get your API key</h3>
             <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginBottom:12 }}>
@@ -213,7 +219,7 @@ if (verdict.status === "BLOCKED") {
             <div style={{ background:"rgba(0,214,143,0.06)", border:`1px solid ${C.green}33`, borderRadius:8, padding:16, marginTop:16 }}>
               <div style={{ fontSize:11, color:C.green, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:6 }}>✓ THAT IS IT</div>
               <div style={{ fontSize:13, color:C.textMid, lineHeight:1.7 }}>
-                Your agent is now registered, has a policy engine, and every decision is saved permanently to a tamper-proof audit trail.
+                Your agent is now registered, has a policy engine, and its policy decisions are saved to an append-only audit log. Some refusals are not logged: see Security.
               </div>
             </div>
           </Section>
@@ -222,9 +228,9 @@ if (verdict.status === "BLOCKED") {
           <Section id="mcp" title="MCP Server">
 
             <div style={{ background:`rgba(201,168,76,0.06)`, border:`1px solid ${C.gold}44`, borderRadius:8, padding:16, marginBottom:24 }}>
-              <div style={{ fontSize:11, color:C.gold, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:6 }}>✦ NEW — NO CODE REQUIRED</div>
+              <div style={{ fontSize:11, color:C.gold, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:6 }}>✦ NEW — NO SDK NEEDED</div>
               <div style={{ fontSize:13, color:C.textMid, lineHeight:1.8 }}>
-                AIVIL now has a Model Context Protocol (MCP) server. Add AIVIL to any Claude agent in 30 seconds — no SDK install, no code changes. Claude automatically audits every action before executing.
+                AIVIL now has a Model Context Protocol (MCP) server. Add AIVIL to any Claude agent in 30 seconds — no SDK install. Claude needs two things from you: an agent key (never your admin key) and an instruction to ask AIVIL before acting. It passes the key to each AIVIL tool. AIVIL cannot make Claude ask or obey.
               </div>
             </div>
 
@@ -251,18 +257,18 @@ if (verdict.status === "BLOCKED") {
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>How It Works</h3>
             <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginBottom:16 }}>
-              Once connected, Claude automatically calls AIVIL before executing any action that involves spending, messaging, or API calls:
+              Once connected, and told to check before spending, messaging or calling APIs, Claude calls AIVIL first. This depends on Claude following that instruction; AIVIL does not intercept its other tools:
             </p>
             <Code>{`// You say to Claude:
 // "Buy $500 of API credits from OpenAI"
 
-// Claude automatically:
+// Claude, following your instruction:
 // 1. Calls aivil_audit("purchase", $500, "openai.com")
 // 2. Gets verdict: BLOCKED — exceeds spending limit of $100
 // 3. Tells you: "I can't proceed — AIVIL blocked this action.
 //    Reason: Amount exceeds policy limit."
 
-// No code needed. No integration. Just the MCP URL.`}</Code>
+// Needs the MCP URL, an agent key and the instruction to check first.`}</Code>
 
             <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginBottom:16 }}>
               Give Claude an <a href="#agent-keys">agent key</a>, not your admin key. With it, Claude can audit its own actions and read its own agent. The create, audit log, suspend and policy tools need an admin key and are refused.
@@ -278,7 +284,7 @@ if (verdict.status === "BLOCKED") {
             <MCPTool name="aivil_get_agent" desc="Get agent status, trust score, DID, policy, and birth certificate hash."/>
             <MCPTool name="aivil_audit_log" desc="Get recent audit decisions — APPROVED, ESCALATE, BLOCKED history."/>
             <MCPTool name="aivil_verify_agent" desc="Look up any agent's public record. No API key needed."/>
-            <MCPTool name="aivil_suspend_agent" desc="Suspend a rogue agent immediately. Blocks all further actions."/>
+            <MCPTool name="aivil_suspend_agent" desc="Suspend a rogue agent. AIVIL then answers BLOCKED to its audit requests."/>
             <MCPTool name="aivil_update_policy" desc="Update the spending limit, sign-off threshold and blocked topics. The enforcement mode it accepts has no effect yet."/>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Example — Claude + AIVIL</h3>
@@ -309,9 +315,9 @@ if (verdict.status === "BLOCKED") {
 // ✓ APPROVED — Within spending limit. Domain approved.`}</Code>
 
             <div style={{ background:"rgba(199,146,234,0.06)", border:`1px solid ${C.purple}44`, borderRadius:8, padding:16, marginTop:8 }}>
-              <div style={{ fontSize:11, color:C.purple, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:6 }}>EVERY DECISION LOGGED</div>
+              <div style={{ fontSize:11, color:C.purple, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:6 }}>WHAT IS LOGGED</div>
               <div style={{ fontSize:13, color:C.textMid, lineHeight:1.8 }}>
-                Every MCP audit call appears live on your AIVIL dashboard at <a href="https://aivildev.com/app">aivildev.com/app</a>. Click any decision to see the full reason, policy flags, trust score, and cryptographic signature.
+                MCP audit calls that reach a policy decision appear on your AIVIL dashboard. Not logged: refusals for suspended or retired agents, failed or uncheckable agent signatures, requests rejected before a decision (bad input, wrong key, monthly or rate limit) and demo-key checks. Open it at <a href="https://aivildev.com/app">aivildev.com/app</a>. Click any decision to see the full reason, policy flags, trust score, and server signature.
               </div>
             </div>
           </Section>
@@ -480,7 +486,7 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
           {/* Agents */}
           <Section id="agents" title="Agents">
             <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:24 }}>
-              Every AI agent registered with AIVIL gets a permanent identity and birth certificate. You can attach your own public key to it.
+              Every AI agent registered with AIVIL gets a registry ID, a DID and a birth certificate record. AIVIL does not verify who is behind it. You can attach your own public key.
             </p>
 
             <h3 style={{ fontSize:18, color:C.text, marginBottom:16, fontFamily:"'Playfair Display',serif", fontWeight:400 }}>Create Agent</h3>
@@ -507,7 +513,7 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
               <Param name="role" type="string" required desc="The agent's role e.g. Procurement Specialist, Research Analyst"/>
               <Param name="owner" type="string" required desc="Company or individual who owns this agent"/>
               <Param name="purpose" type="string" desc="Plain English description of what this agent does"/>
-              <Param name="jurisdiction" type="string" required desc="Legal jurisdiction: Delaware_USA, California_USA, EU_GDPR, UK_GDPR, Singapore"/>
+              <Param name="jurisdiction" type="string" required desc="A label you choose: Delaware_USA, California_USA, EU_GDPR, UK_GDPR, Singapore. It is recorded only: it changes no rules and implies no compliance."/>
               <Param name="policy" type="object" required desc="The agent's policy configuration — see Policy section"/>
               <Param name="public_key_jwk" type="object" desc="Your own P-256 public key (kty, crv, x, y). Never send the private key."/>
             </div>
@@ -530,7 +536,7 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
 
             <h3 style={{ fontSize:18, color:C.text, marginBottom:16, marginTop:32, fontFamily:"'Playfair Display',serif", fontWeight:400 }}>Retire Agent</h3>
             <Code>{`await aivil.retire("AGT-A3F8C2E1", "Project completed")
-// Full history preserved forever`}</Code>
+// History is kept`}</Code>
           </Section>
 
           {/* Audit */}
@@ -567,7 +573,7 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Verdict Status</h3>
             <div style={{ display:"grid", gap:8, marginBottom:24 }}>
               {[
-                [C.green, "APPROVED", "Action is within policy. Safe to proceed."],
+                [C.green, "APPROVED", "Action is within policy. You may proceed."],
                 [C.gold, "ESCALATE", "Amount is at or above the human signoff threshold. Do not proceed until a person approves and the claim succeeds. See Human Approval."],
                 [C.red, "BLOCKED", "Policy violation. Do not proceed. Log the reason."],
               ].map(([color, status, desc])=>(
@@ -629,7 +635,7 @@ console.log(verdict.agent_registry)
           {/* Policy */}
           <Section id="policy" title="Policy Engine">
             <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:24 }}>
-              The policy engine checks every action against rules you define.
+              The policy engine checks the actions your agent sends it against rules you define.
             </p>
 
             <Code>{`{
@@ -670,6 +676,17 @@ console.log(verdict.agent_registry)
 
           {/* Security */}
           <Section id="security" title="Security & Rogue Detection">
+            <h3 style={{ fontSize:16, color:C.text, marginBottom:12, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>What AIVIL enforces, and what it does not</h3>
+            <ul style={{ color:C.muted, lineHeight:1.8, marginBottom:20, paddingLeft:20 }}>
+              <li><b>Depends on your agent:</b> AIVIL checks only what it is asked about, using the amount, domain and description the agent sends. It does not perform, intercept or confirm actions. Code that acts without asking, or misdescribes the action, is not stopped.</li>
+              <li><b>Enforced by AIVIL:</b> the answer to each request, the daily limit across requests it approves, one claim per human approval, key permissions, and each account seeing only its own data through the API.</li>
+              <li><b>Topic rules</b> match words in the description. They do not understand meaning.</li>
+              <li><b>Audit log:</b> the database rejects edits and deletions of entries. Whoever administers the database could still remove that protection, and entries are not hash-chained.</li>
+              <li><b>Signatures:</b> a verdict signature is made with a secret only the AIVIL server holds and covers status, agent ID, time and flags, not the amount or description. There is no public way to verify it.</li>
+              <li><b>Not logged:</b> refusals for suspended or retired agents, failed or uncheckable agent signatures, requests rejected before a decision (bad input, wrong key, monthly or rate limit) and demo-key checks.</li>
+              <li><b>Public:</b> anyone with an agent ID can see its name, role, owner, jurisdiction, status, trust score and public key.</li>
+              <li><b>Compliance:</b> AIVIL holds no certification and does not make you compliant with the EU AI Act, GDPR or any other law.</li>
+            </ul>
             <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:24 }}>
               AIVIL lowers an agent's trust score when its actions are blocked. With <code>rogue_detection: "automatic"</code> (the default), an agent that crosses the threshold is suspended. With <code>"manual"</code>, it is not suspended and <b>no alert is sent</b>: you have to check the dashboard yourself.
             </p>

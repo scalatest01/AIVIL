@@ -2,7 +2,9 @@
 
 > The civil registry for artificial intelligence.
 
-Give every AI agent a **registered ID**, **spending controls**, and a **tamper-proof audit trail**.
+Give every AI agent a **registered ID**, **spending controls**, and an **append-only audit trail**.
+
+**AIVIL is a policy check your agent asks before it acts. It does not block the action itself: your agent's code must obey the answer.**
 
 [![npm version](https://img.shields.io/npm/v/aivil)](https://npmjs.com/package/aivil)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -12,6 +14,8 @@ Give every AI agent a **registered ID**, **spending controls**, and a **tamper-p
 ```bash
 npm install aivil
 ```
+
+> Use `aivil` 3.0.0 or later, and proceed only when `verdict.status === "APPROVED"`. Give an agent its own **agent key**, never your admin key. The example below creates an agent, which needs the admin key: run that part yourself, not inside the agent.
 
 ## Quick Start
 
@@ -50,14 +54,24 @@ if (verdict.status === "BLOCKED")   logAndStop(verdict.reason)
 
 ## Features
 
-- **Agent registry** — Every agent gets a registered ID and a `did:aivil` identifier; you may attach your own P-256 public key
+- **Agent registry** — Every agent gets a registered ID and a `did:aivil` identifier (neither verifies real-world identity); you may attach your own P-256 public key
 - **Policy engine** — Spending limits, blocked domains, allowed topics
-- **Audit trail** — Every decision logged, HMAC-signed, tamper-proof
-- **Live dashboard** — See every decision in real time at aivildev.com/app
-- **MCP support** — Zero-code Claude integration via mcp.aivildev.com/mcp
+- **Audit trail** — Decisions are logged with a server signature; the database rejects edits and deletions (limits below)
+- **Live dashboard** — See decisions at aivildev.com/app
+- **MCP support** — No SDK needed: give Claude an agent key and an instruction to ask AIVIL before acting
 - **Rogue detection** — Auto-suspend agents that violate policy repeatedly. `rogue_detection: "manual"` stops the suspension and sends no alert
 - **Not enforced yet** — `enforcement_mode` (strict, balanced, permissive, custom) does not change behaviour, `max_requests_per_hour` is not enforced per agent, and `allowed_actions` is not enforced
 - **Cautious by default** — If the SDK cannot reach AIVIL, the default answer is `ESCALATE` (see below)
+
+## What AIVIL does and does not do
+
+- **It depends on your agent.** AIVIL checks only what it is asked about, using what the agent sends. It does not perform, intercept or confirm actions.
+- **It enforces** the answer to each request, the daily limit across requests it approves, one claim per human approval, key permissions and separation between accounts in the API.
+- **Topic rules** match words in the description, not meaning.
+- **The audit log is append-only, not tamper-proof.** Database triggers reject changes, but the database administrator could remove them, and entries are not hash-chained.
+- **Signatures** use a secret only the server holds and cover status, agent ID, time and flags. They cannot be verified publicly.
+- **Not logged:** refusals for suspended or retired agents, failed or uncheckable agent signatures, requests rejected before a decision (bad input, wrong key, monthly or rate limit) and demo-key checks.
+- **No compliance claim.** AIVIL is not certified and does not make you compliant with the EU AI Act, GDPR or any law.
 
 ## Configuration
 
@@ -151,7 +165,10 @@ where policy->>'requires_human_signoff_over' = policy->>'spending_limit';
 
 This describes the npm package `aivil` 3.0.0. No setting and no failure produces `APPROVED`. Proceed only when `verdict.status === "APPROVED"`.
 
-| What happened | Result of `audit()` |
+
+> **Warning: in 2.3.2, `fallback: "approve"` approves without checking.** It is enough on its own. If the request times out or cannot connect, `audit()` returns `APPROVE` for any action of any amount. No policy, spending limit or human approval is checked, and there is no second setting that protects you. `"approved"` is worse: it returns `APPROVED`. The Python package `aivil-python` 1.0.0 does the same with `fallback_behavior`. Keep the default.
+
+| What happened | Result of `audit()` in 2.3.2 |
 |---|---|
 | Timeout, connection failure, server error (5xx), unreadable or invalid answer | your fallback, `ESCALATE` (default) or `BLOCKED`, with `fallback: true` |
 | Refused request (4xx: bad key, plan limit, invalid action) | throws an `AIVILError`. Treat it as not approved |
@@ -159,6 +176,10 @@ This describes the npm package `aivil` 3.0.0. No setting and no failure produces
 `fallback` can be `"escalate"` or `"block"`. Any other value, including `"approve"`, is treated as `"escalate"`. An audit request is sent again only if it never reached AIVIL, so a retry is not counted twice.
 
 > **Upgrade from older versions.** Before 3.0.0, `fallback: "approve"` or `"approved"` let an action through without any check. The Python package `aivil-python` did the same before 2.0.0.
+
+## Python
+
+`pip install "aivil-python>=2"`. The source is in [`python/`](python/). No setting produces `APPROVED` without a verdict. It has no methods for approvals: use the REST API.
 
 ## Admin keys and agent keys
 
@@ -266,7 +287,7 @@ On a timeout, connection failure or server error `audit()` returns the fallback.
 
 ## MCP Server (Claude)
 
-Add to Claude Desktop config — zero code required:
+Claude needs an **agent key** (never your admin key), which it passes to each AIVIL tool, and an instruction to ask AIVIL before acting. AIVIL cannot make Claude ask or obey. Add to Claude Desktop config:
 
 ```json
 {

@@ -159,7 +159,7 @@ export default function AgentProfilePage() {
                   </div>
                 </div>
                 <div style={{ background:C.surface, borderRadius:6, padding:"12px 14px" }}>
-                  <div style={{ fontSize:9, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:4 }}>JURISDICTION</div>
+                  <div style={{ fontSize:9, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:4 }}>JURISDICTION (AS REGISTERED)</div>
                   <span style={{ fontSize:13, color:C.text }}>{agent.jurisdiction || "—"}</span>
                 </div>
                 <div style={{ background:C.surface, borderRadius:6, padding:"12px 14px" }}>
@@ -175,7 +175,7 @@ export default function AgentProfilePage() {
 
             {/* DID */}
             <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:10, padding:20, marginBottom:16 }}>
-              <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:10 }}>DECENTRALISED IDENTIFIER (DID)</div>
+              <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:10 }}>REGISTRY IDENTIFIER (DID) · DOES NOT VERIFY IDENTITY</div>
               <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", background:C.surface, borderRadius:6, padding:"10px 14px" }}>
                 <span style={{ fontSize:12, color:C.blue, fontFamily:"'JetBrains Mono',monospace" }}>{agent.did}</span>
                 <button onClick={()=>copy(agent.did,"did")} style={{ background:"transparent", border:"none", color:copied==="did"?C.green:C.textDim, cursor:"pointer", fontSize:11 }}>
@@ -206,7 +206,7 @@ export default function AgentProfilePage() {
                 {agent.birth_hash || "—"}
               </div>
               <div style={{ fontSize:11, color:C.textDim, marginTop:8, lineHeight:1.6 }}>
-                SHA-256 hash of the registration details, recorded at registration.
+                SHA-256 hash of the registration details, recorded at registration. Name, owner and jurisdiction are as entered: AIVIL does not verify them or any legal compliance.
               </div>
             </div>
 

@@ -237,7 +237,7 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
               style={{ width:"100%", background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"8px 12px", fontFamily:"'JetBrains Mono',monospace", resize:"none" }}/>
           </div>
           <div style={{ marginBottom:16 }}>
-            <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:5 }}>JURISDICTION</div>
+            <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:5 }}>JURISDICTION (LABEL ONLY)</div>
             <select value={form.jurisdiction} onChange={e=>up("jurisdiction",e.target.value)}
               style={{ width:"100%", background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"8px 12px", fontFamily:"'JetBrains Mono',monospace" }}>
               <option>Delaware_USA</option><option>California_USA</option><option>EU_GDPR</option><option>UK_GDPR</option><option>Singapore</option>
@@ -321,7 +321,7 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
           <div style={{ background:"rgba(201,168,76,0.06)", border:`1px solid ${C.gold}44`, borderRadius:8, padding:16, marginBottom:16 }}>
             <div style={{ fontSize:11, color:C.gold, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:10 }}>⚠ POLICY RESPONSIBILITY NOTICE</div>
             <div style={{ fontSize:11, color:C.textMid, lineHeight:1.9 }}>
-              AIVIL enforces the policy you define. You are solely responsible for configuring your agent's policy correctly for your use case.
+              AIVIL checks the requests your agent sends it against the policy you define. It cannot stop an action the agent takes without asking. You are solely responsible for configuring your agent's policy correctly for your use case.
               <br/><br/>
               AIVIL is not liable for any losses, legal issues, damages, or incidents resulting from your agent's behavior within your defined policy.
               <br/><br/>
@@ -1091,7 +1091,7 @@ function AgentsScreen({ agents, apiKey, onRefresh, setActive }) {
                 • The agent will be permanently deactivated<br/>
                 • All future audit calls will be BLOCKED<br/>
                 • The agent cannot be reactivated after retiring<br/>
-                • Audit history is preserved forever
+                • Audit history is kept
               </div>
             </div>
             <div style={{ display:"flex", gap:10 }}>
@@ -1126,7 +1126,7 @@ function AuditScreen({ auditLogs }) {
     <div style={{ animation:"fadeUp 0.3s ease" }}>
       <div style={{ marginBottom:24 }}>
         <h1 style={{ fontFamily:"'Playfair Display',serif", fontSize:30, color:C.text, margin:0 }}>Audit Log</h1>
-        <p style={{ color:C.textDim, fontSize:11, margin:"4px 0 0", fontFamily:"'JetBrains Mono',monospace" }}>TAMPER-PROOF · CRYPTOGRAPHICALLY SIGNED · IMMUTABLE</p>
+        <p style={{ color:C.textDim, fontSize:11, margin:"4px 0 0", fontFamily:"'JetBrains Mono',monospace" }}>APPEND-ONLY LOG · SERVER-SIGNED VERDICTS</p>
       </div>
       <div style={{ display:"flex", gap:8, marginBottom:20 }}>
         {["ALL","APPROVED","ESCALATE","BLOCKED"].map(f=>(

@@ -3,18 +3,18 @@
 ## ✅ v1.0.0 — Foundation (Shipped)
 - [x] Agent registry — IDs, optional developer-supplied public keys, DID documents, registration hashes
 - [x] Policy engine — spending limits, domain restrictions, topic filtering
-- [x] Audit trail — HMAC-signed, tamper-proof, immutable
+- [x] Audit trail — HMAC-signed verdicts, append-only log
 - [x] REST API — full CRUD for agents, audits, policies
-- [x] npm SDK — `aivil@2.2.0` with timeout, retry, fallback
+- [x] npm SDK — timeout, retry and a fallback that never approves (3.0.0)
 - [x] Dashboard — live feed, agent management, security screen
-- [x] MCP server — zero-code Claude integration
+- [x] MCP server — Claude integration without the SDK
 - [x] Rogue detection — trust scores, auto-suspend
 
 ## 🚧 v1.1.0 — Integrations (Next)
 - [ ] LangGraph integration guide + template
 - [ ] CrewAI integration guide + template
 - [ ] AutoGen integration guide + template
-- [ ] Python SDK improvements
+- [ ] Python SDK: publish 2.0.0, then add the approval methods
 - [ ] Webhooks UI in dashboard
 
 ## 📋 v1.2.0 — Enterprise
