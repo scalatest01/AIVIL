@@ -57,7 +57,7 @@ if (verdict.status === "BLOCKED")   logAndStop(verdict.reason)
 - **MCP support** — Zero-code Claude integration via mcp.aivildev.com/mcp
 - **Rogue detection** — Auto-suspend agents that violate policy repeatedly. `rogue_detection: "manual"` stops the suspension and sends no alert
 - **Not enforced yet** — `enforcement_mode` (strict, balanced, permissive, custom) does not change behaviour, `max_requests_per_hour` is not enforced per agent, and `allowed_actions` is not enforced
-- **Cautious by default** — If the SDK cannot reach AIVIL, the default answer is `ESCALATE` (changing `fallback` removes this, see below)
+- **Cautious by default** — If the SDK cannot reach AIVIL, the default answer is `ESCALATE` (see below)
 
 ## Configuration
 
@@ -66,7 +66,7 @@ const aivil = new AIVIL({
   apiKey:   process.env.AIVIL_API_KEY,   // required
   timeout:  8000,                         // ms (default: 8000)
   retries:  2,                            // retry attempts (default: 2)
-  fallback: "escalate",                   // if unreachable. "approve" approves everything: see the warning below
+  fallback: "escalate",                   // if unreachable. "escalate" or "block": see below
   debug:    false,                        // log all requests
 })
 ```
@@ -93,7 +93,7 @@ For an action that costs money, the first rule that applies decides:
 2. **The agent claims it**, once, within one hour of approval, with the same API key that asked and exactly the same type, amount, domain and description. Proceed only if the claim succeeds. Approval alone is not permission to act.
 3. **The agent reports** `executed` or `failed`. AIVIL stores this as the agent's word. It never performs the action and cannot confirm that it happened.
 
-**Not in the npm SDK yet.** Human approval currently works through the REST API and MCP. The published npm package `aivil` (2.3.2) has no methods to check, claim or report an approval.
+**In the npm SDK from 3.0.0:** `getApproval`, `claimApproval` and `reportExecution`. They have no fallback: any failure throws, and you must not act. Approving or rejecting is done in the dashboard or through the REST API.
 
 ```bash
 # 1. Check the request. Continue only when "status" is "approved".
@@ -149,24 +149,22 @@ where policy->>'requires_human_signoff_over' = policy->>'spending_limit';
 
 ## When AIVIL gives no verdict
 
-This describes the published npm package `aivil` 2.3.2.
-
-> **Warning: `fallback: "approve"` approves without checking.** It is enough on its own. If the request times out or cannot connect, `audit()` returns `APPROVE` for any action of any amount. No policy, spending limit or human approval is checked, and there is no second setting that protects you. Keep the default.
-
-Proceed only when `verdict.status === "APPROVED"`.
+This describes the npm package `aivil` 3.0.0. No setting and no failure produces `APPROVED`. Proceed only when `verdict.status === "APPROVED"`.
 
 | What happened | Result of `audit()` |
 |---|---|
-| Timeout or connection failure | your fallback: `ESCALATE` (default), `APPROVE` or `BLOCK` (not `BLOCKED`), with `fallback: true` |
-| Server error (5xx), refused request (4xx, including limits), unreadable answer | throws an `AIVILError`, whatever the fallback is. Treat it as not approved |
+| Timeout, connection failure, server error (5xx), unreadable or invalid answer | your fallback, `ESCALATE` (default) or `BLOCKED`, with `fallback: true` |
+| Refused request (4xx: bad key, plan limit, invalid action) | throws an `AIVILError`. Treat it as not approved |
 
-A request that timed out is retried and may already have been recorded, so one action can be counted twice.
+`fallback` can be `"escalate"` or `"block"`. Any other value, including `"approve"`, is treated as `"escalate"`. An audit request is sent again only if it never reached AIVIL, so a retry is not counted twice.
+
+> **Upgrade from older versions.** Before 3.0.0, `fallback: "approve"` or `"approved"` let an action through without any check. The Python package `aivil-python` did the same before 2.0.0.
 
 ## Admin keys and agent keys
 
 Your account key is an **admin key**: it can raise limits, reactivate a suspended agent and manage everything else. **Never give it to an agent.** Create one **agent key** per agent and give the agent only that.
 
-Agent keys are managed through the REST API (or the **KEYS** button in the dashboard). The published npm package `aivil` (2.3.2) has no methods to create, list, rotate or revoke them.
+Agent keys are managed through the REST API (or the **KEYS** button in the dashboard). The npm package has `createAgentKey`, `listAgentKeys`, `rotateAgentKey` and `revokeAgentKey` from 3.0.0.
 
 ```bash
 # With the admin key. The new agent key is shown once.
@@ -264,7 +262,7 @@ try {
 }
 ```
 
-On a timeout or connection failure `audit()` returns the fallback; on a server error it throws. Other calls throw an `AIVILError` with code `NETWORK_ERROR` when AIVIL cannot be reached.
+On a timeout, connection failure or server error `audit()` returns the fallback. Other calls throw an `AIVILError` with code `NETWORK_ERROR` when AIVIL cannot be reached.
 
 ## MCP Server (Claude)
 

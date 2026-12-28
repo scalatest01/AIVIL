@@ -355,7 +355,7 @@ curl -X POST https://api.aivildev.com/agents/AGT-ID/keys/KEY-ID/rotate -H "Autho
 # Revoke
 curl -X POST https://api.aivildev.com/agents/AGT-ID/keys/KEY-ID/revoke -H "Authorization: Bearer $AIVIL_ADMIN_KEY"`}</Code>
             <p style={{ fontSize:14, color:C.text, lineHeight:1.8, marginTop:12, marginBottom:16, padding:"12px 16px", border:`1px solid ${C.gold}`, borderRadius:6 }}>
-              <b>REST API and dashboard only.</b> The REST calls above create, list, rotate and revoke agent keys, and the dashboard does the same (the KEYS button on each agent). The published npm package <code>aivil</code> (2.3.2) has no agent-key methods.
+              <b>Also in the npm SDK.</b> The REST calls above create, list, rotate and revoke agent keys, and the dashboard does the same (the KEYS button on each agent). <code>aivil</code> 3.0.0 has <code>createAgentKey</code>, <code>listAgentKeys</code>, <code>rotateAgentKey</code> and <code>revokeAgentKey</code>.
             </p>
             <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginTop:12 }}>
               <b>Upgrading:</b> existing keys are admin keys and keep working. An agent that still holds one is not restricted until you switch it to an agent key and remove the admin key from everywhere the agent can read.
@@ -394,7 +394,7 @@ curl -X POST https://api.aivildev.com/account/keys \\
               <code>ESCALATE</code> means: do not act, ask a person. When the audit was made with an API key, the verdict carries an <code>approval_id</code> and the request appears under <b>Approvals</b> in the dashboard. Only the account owner, signed in with email and password, can approve it, and approving asks for the password again. No API key can approve.
             </p>
             <p style={{ fontSize:14, color:C.text, lineHeight:1.8, marginBottom:16, padding:"12px 16px", border:`1px solid ${C.gold}`, borderRadius:6 }}>
-              <b>Not in the npm SDK yet.</b> Human approval currently works through the REST API and MCP. The published npm package <code>aivil</code> (2.3.2) has no methods to check, claim or report an approval.
+              <b>In the npm SDK from 3.0.0:</b> <code>getApproval</code>, <code>claimApproval</code> and <code>reportExecution</code>. They have no fallback: any failure throws, and you must not act. Approving or rejecting is done in the dashboard or through the REST API.
             </p>
             <Code lang="bash">{`# 1. Check the request. Continue only when "status" is "approved".
 curl https://api.aivildev.com/agents/AGT-ID/approvals/APPROVAL-ID \\
@@ -580,14 +580,14 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>When AIVIL gives no verdict</h3>
             <p style={{ fontSize:14, color:C.text, lineHeight:1.8, marginTop:12, marginBottom:16, padding:"12px 16px", border:`1px solid ${C.gold}`, borderRadius:6 }}>
-              <b>Warning: fallback &quot;approve&quot; approves without checking.</b> In the published <code>aivil</code> 2.3.2, setting <code>fallback: &quot;approve&quot;</code> is enough on its own. If the request times out or cannot connect, <code>audit()</code> returns <code>APPROVE</code> for any action of any amount. No policy, spending limit or human approval is checked, and there is no second setting that protects you. Keep the default.
+              <b>Upgrade to <code>aivil</code> 3.0.0 or later.</b> Before it, <code>fallback: &quot;approve&quot;</code> or <code>&quot;approved&quot;</code> let an action through without any check. The Python package <code>aivil-python</code> did the same before 2.0.0.
             </p>
             <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginBottom:12 }}>
-              Proceed only when the status is exactly <code>APPROVED</code>. On a timeout or connection failure, 2.3.2 returns your fallback with <code>fallback: true</code>: <code>ESCALATE</code> (default), <code>APPROVE</code> or <code>BLOCK</code> (not <code>BLOCKED</code>). A server error, a refused request (4xx) or an unreadable answer throws an error: treat it as not approved. A request that timed out is retried and may already have been recorded, so it can be counted twice.
+              Proceed only when the status is exactly <code>APPROVED</code>. No setting and no failure produces it. On a timeout, connection failure, server error or unreadable answer, <code>audit()</code> returns your fallback with <code>fallback: true</code>: <code>ESCALATE</code> (default) or <code>BLOCKED</code>. A refused request (4xx) throws an error: treat it as not approved. An audit is sent again only if it never reached AIVIL, so a retry is not counted twice.
             </p>
             <Code>{`const aivil = new AIVIL({
   apiKey: process.env.AIVIL_API_KEY,
-  fallback: "escalate",   // the default. "approve" lets every action through during an outage
+  fallback: "escalate",   // the default. "block" returns BLOCKED instead
 })`}</Code>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Get Audit Log</h3>
