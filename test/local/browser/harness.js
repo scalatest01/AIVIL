@@ -37,7 +37,8 @@ async function open({ env, viewport = { width: 1280, height: 900 } } = {}) {
         file = path.join(BUILD, app ? "index.html" : "404.html");
         if (!app) status = 404;
       }
-      return route.fulfill({ status, contentType: TYPES[path.extname(file)] || "application/octet-stream", body: fs.readFileSync(file) });
+      const headers = Object.fromEntries(HOSTING.headers[0].headers.map((x) => [x.key, x.value]));
+      return route.fulfill({ status, headers, contentType: TYPES[path.extname(file)] || "application/octet-stream", body: fs.readFileSync(file) });
     }
     if (url.origin === API) {
       const override = overrides.find(([m, re]) => (m === "*" || m === request.method()) && re.test(url.pathname));

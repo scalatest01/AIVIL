@@ -10,6 +10,16 @@ module.exports = [
     await h.page.getByRole("heading", { name: "Page not found" }).waitFor();
   }),
 
+  withApp("hosting: pages send the security headers, and no page breaks its own rules", async (h) => {
+    for (const where of ["/", "/docs", "/pricing", "/signup#register", "/app", "/privacy"]) {
+      const headers = (await h.goto(where)).headers();
+      assert.match(headers["content-security-policy"], /frame-ancestors 'none'/, where);
+      assert.equal(headers["x-frame-options"], "DENY", where);
+      await h.page.waitForLoadState("networkidle");
+    }
+    assert.deepEqual(h.consoleErrors.filter((m) => /Content Security Policy/.test(m)), []);
+  }),
+
   withApp("hosting: the icon and the preview image exist", async (h) => {
     await h.goto("/");
     for (const where of ["/favicon.svg", "/og.png"]) {

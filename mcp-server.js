@@ -1,5 +1,6 @@
 const express = require("express");
 const app = express();
+app.disable("x-powered-by");
 app.use(express.json());
 
 const PORT = 3003;
