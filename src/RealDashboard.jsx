@@ -364,12 +364,12 @@ function Sidebar({ active, setActive, rogueCount }) {
     { id:"settings", icon:"⊟", label:"Settings" },
   ];
   return (
-    <div style={{ width:220, background:C.surface, height:"100vh", position:"fixed", left:0, top:0, display:"flex", flexDirection:"column", borderRight:`1px solid ${C.border}`, zIndex:100 }}>
-      <div style={{ padding:"24px 20px 20px", borderBottom:`1px solid ${C.border}` }}>
+    <div className="dash-side" style={{ width:220, background:C.surface, height:"100vh", position:"fixed", left:0, top:0, display:"flex", flexDirection:"column", borderRight:`1px solid ${C.border}`, zIndex:100 }}>
+      <div className="dash-brand" style={{ padding:"24px 20px 20px", borderBottom:`1px solid ${C.border}` }}>
         <div style={{ fontFamily:"'Playfair Display',serif", fontSize:20, color:C.gold, letterSpacing:3 }}>AIVIL</div>
         <div style={{ fontSize:9, color:C.textDim, letterSpacing:3, marginTop:2, fontFamily:"'JetBrains Mono',monospace" }}>DEVELOPER DASHBOARD</div>
       </div>
-      <div style={{ padding:"16px 10px", flex:1 }}>
+      <div className="dash-nav" style={{ padding:"16px 10px", flex:1 }}>
         {nav.map(item=>(
           <button key={item.id} onClick={()=>setActive(item.id)} style={{ width:"100%", display:"flex", alignItems:"center", gap:10, padding:"10px 12px", borderRadius:6, border:"none", cursor:"pointer", background:active===item.id?"rgba(201,168,76,0.1)":"transparent", borderLeft:active===item.id?`2px solid ${C.gold}`:"2px solid transparent", marginBottom:2, textAlign:"left" }}>
             <span style={{ fontSize:13, color:active===item.id?C.gold:C.textDim }}>{item.icon}</span>
@@ -378,7 +378,7 @@ function Sidebar({ active, setActive, rogueCount }) {
           </button>
         ))}
       </div>
-      <div style={{ padding:"14px 20px", borderTop:`1px solid ${C.border}` }}>
+      <div className="dash-foot" style={{ padding:"14px 20px", borderTop:`1px solid ${C.border}` }}>
         {account?.email && <div style={{ fontSize:10, color:C.textMid, fontFamily:"'JetBrains Mono',monospace", marginBottom:10, wordBreak:"break-all" }}>{account.email}</div>}
         <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:10 }}>
           <div style={{ width:6, height:6, borderRadius:"50%", background:C.green, boxShadow:`0 0 6px ${C.green}` }}/>
@@ -411,7 +411,7 @@ function OverviewScreen({ agents, auditLogs, developer, setActive }) {
           {new Date().toLocaleDateString("en-US",{weekday:"long",year:"numeric",month:"long",day:"numeric"})}
         </p>
       </div>
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:12, marginBottom:24 }}>
+      <div className="dash-stats" style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:12, marginBottom:24 }}>
         <StatCard label="TOTAL AGENTS" value={agents.length} sub={`${active} active`}/>
         <StatCard label="TOTAL AUDITS" value={totalAudits.toLocaleString()} sub="all time"/>
         <StatCard label="TOTAL SPENT" value={`$${totalSpent.toFixed(2)}`} sub="across all agents"/>
@@ -1015,17 +1015,17 @@ function AgentsScreen({ agents, apiKey, onRefresh, setActive }) {
         <div style={{ display:"grid", gap:12 }}>
           {agents.map(agent=>(
             <div key={agent.id} style={{ background:C.card, border:`1px solid ${agent.status==="suspended"?C.red+"44":C.border}`, borderRadius:8, padding:"18px 20px" }}>
-              <div style={{ display:"flex", alignItems:"center", gap:14 }}>
+              <div className="dash-agent" style={{ display:"flex", alignItems:"center", gap:14 }}>
                 <ScoreRing score={trustOf(agent)} size={52}/>
-                <div style={{ flex:1 }}>
-                  <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:4 }}>
+                <div className="dash-agent-info" style={{ flex:1 }}>
+                  <div className="dash-agent-name" style={{ display:"flex", alignItems:"center", gap:10, marginBottom:4 }}>
                     <span style={{ fontFamily:"'Playfair Display',serif", fontSize:18, color:C.text }}>{agent.name}</span>
                     <Badge label={agent.status?.toUpperCase()} color={agent.status==="active"?C.green:agent.status==="suspended"?C.red:C.amber}/>
                     {agent.status==="suspended" && <Badge label="HUMAN REVIEW REQUIRED" color={C.red}/>}
                   </div>
                   <div style={{ fontSize:10, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>{agent.id} · {agent.role} · {agent.owner}</div>
                 </div>
-                <div style={{ display:"flex", gap:6 }}>
+                <div className="dash-agent-actions" style={{ display:"flex", gap:6 }}>
                   {apiKey !== DEMO_KEY && (
                     <button onClick={()=>setKeysFor(agent)} style={{ background:"transparent", border:`1px solid ${C.border}`, borderRadius:4, color:C.textMid, padding:"6px 12px", cursor:"pointer", fontSize:9, letterSpacing:1, fontFamily:"'JetBrains Mono',monospace" }}>KEYS</button>
                   )}
@@ -1128,7 +1128,7 @@ function AuditScreen({ auditLogs }) {
         <h1 style={{ fontFamily:"'Playfair Display',serif", fontSize:30, color:C.text, margin:0 }}>Audit Log</h1>
         <p style={{ color:C.textDim, fontSize:11, margin:"4px 0 0", fontFamily:"'JetBrains Mono',monospace" }}>APPEND-ONLY LOG · SERVER-SIGNED VERDICTS</p>
       </div>
-      <div style={{ display:"flex", gap:8, marginBottom:20 }}>
+      <div className="dash-filters" style={{ display:"flex", gap:8, marginBottom:20 }}>
         {["ALL","APPROVED","ESCALATE","BLOCKED"].map(f=>(
           <button key={f} onClick={()=>setFilter(f)} style={{ background:filter===f?"rgba(201,168,76,0.1)":"transparent", border:`1px solid ${filter===f?C.gold+"44":C.border}`, borderRadius:4, color:filter===f?C.gold:C.textDim, padding:"6px 14px", cursor:"pointer", fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace" }}>{f}</button>
         ))}
@@ -1176,7 +1176,7 @@ function SecurityScreen({ agents, auditLogs, apiKey, onRefresh }) {
         <h1 style={{ fontFamily:"'Playfair Display',serif", fontSize:30, color:C.text, margin:0 }}>Security</h1>
         <p style={{ color:C.textDim, fontSize:11, margin:"4px 0 0", fontFamily:"'JetBrains Mono',monospace" }}>ROGUE DETECTION · AGENT MONITORING · THREAT MANAGEMENT</p>
       </div>
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:12, marginBottom:24 }}>
+      <div className="dash-stats" style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:12, marginBottom:24 }}>
         <StatCard label="SUSPENDED AGENTS" value={suspended.length} sub="awaiting human review" color={suspended.length>0?C.red:C.green}/>
         <StatCard label="HIGH RISK" value={highRisk.length} sub="trust score below 40" color={highRisk.length>0?C.amber:C.green}/>
         <StatCard label="WATCHING" value={watching.length} sub="trust score below 70" color={watching.length>0?C.amber:C.green}/>
@@ -1362,7 +1362,7 @@ function LiveScreen({ agents, apiKey }) {
       </div>
 
       {audits.length > 0 && (
-        <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:12, marginBottom:20 }}>
+        <div className="dash-stats" style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:12, marginBottom:20 }}>
           {[["APPROVED",C.green],["ESCALATE",C.amber],["BLOCKED",C.red]].map(([v,c])=>(
             <div key={v} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:"14px 18px" }}>
               <div style={{ fontSize:9, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:6 }}>{v}</div>
@@ -1372,7 +1372,7 @@ function LiveScreen({ agents, apiKey }) {
         </div>
       )}
 
-      <div style={{ display:"flex", gap:8, marginBottom:16 }}>
+      <div className="dash-filters" style={{ display:"flex", gap:8, marginBottom:16 }}>
         {["ALL","APPROVED","ESCALATE","BLOCKED"].map(f=>(
           <button key={f} onClick={()=>{ setFilter(f); setExpandedIdx(null); }}
             style={{ background:filter===f?"rgba(201,168,76,0.1)":"transparent", border:`1px solid ${filter===f?C.gold+"44":C.border}`, borderRadius:4, color:filter===f?C.gold:C.textDim, padding:"5px 12px", cursor:"pointer", fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace" }}>
@@ -1639,7 +1639,7 @@ export default function RealDashboard() {
   return (
     <DashboardAccount.Provider value={account}>
     {isDemo && (
-      <div style={{ background:"#0d1220", borderBottom:"1px solid rgba(201,168,76,0.3)", padding:"10px 24px", display:"flex", alignItems:"center", justifyContent:"space-between", position:"sticky", top:0, zIndex:200 }}>
+      <div className="dash-banner" style={{ background:"#0d1220", borderBottom:"1px solid rgba(201,168,76,0.3)", padding:"10px 24px", display:"flex", alignItems:"center", justifyContent:"space-between", position:"sticky", top:0, zIndex:200 }}>
         <div style={{ display:"flex", alignItems:"center", gap:10 }}>
           <span style={{ fontSize:9, background:"#c9a84c", color:"#04060c", padding:"2px 8px", borderRadius:3, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, fontWeight:700 }}>DEMO</span>
           <span style={{ fontSize:11, color:"#c9a84c", fontFamily:"'JetBrains Mono',monospace" }}>Viewing demo data — not real agents</span>
@@ -1650,12 +1650,12 @@ export default function RealDashboard() {
         </div>
       </div>
     )}
-    <div style={{ display:"flex", background:C.bg, minHeight:"100vh", color:C.text }}>
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600&family=JetBrains+Mono:wght@300;400;500&display=swap');*{box-sizing:border-box;margin:0;padding:0;}@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:#04060c}::-webkit-scrollbar-thumb{background:#151f30;border-radius:2px}button{font-family:inherit}input,textarea,select{font-family:inherit}input::placeholder,textarea::placeholder{color:#2a3a5a}`}</style>
+    <div className="dash" style={{ display:"flex", background:C.bg, minHeight:"100vh", color:C.text }}>
+      <style>{`@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600&family=JetBrains+Mono:wght@300;400;500&display=swap');*{box-sizing:border-box;margin:0;padding:0;}@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:#04060c}::-webkit-scrollbar-thumb{background:#151f30;border-radius:2px}button{font-family:inherit}input,textarea,select{font-family:inherit}input::placeholder,textarea::placeholder{color:#2a3a5a}@media (max-width:800px){.dash{flex-direction:column}.dash-side{position:static!important;width:100%!important;height:auto!important;border-right:none!important;border-bottom:1px solid #151f30}.dash-brand{padding:12px 16px 8px!important;border-bottom:none!important}.dash-nav{display:flex;flex-wrap:wrap;gap:4px;padding:0 10px 8px!important}.dash-nav button{width:auto!important;margin:0!important;min-height:36px}.dash-foot{display:none}.dash-main{margin-left:0!important;max-width:100%!important;min-width:0;padding:16px!important;overflow-wrap:break-word}.dash-main [style*="grid-template-columns"]:not(.dash-stats){grid-template-columns:minmax(0,1fr)!important}.dash-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}.dash-main select,.dash-main input{min-width:0!important;max-width:100%}.dash-banner{flex-wrap:wrap;gap:8px;padding:10px 16px!important}.dash-main button{white-space:nowrap}.dash-agent,.dash-agent-actions,.dash-agent-name{flex-wrap:wrap}.dash-agent-info{min-width:calc(100% - 70px)}.dash-agent-actions{width:100%}.dash-filters{flex-wrap:wrap}}`}</style>
 
       <Sidebar active={active} setActive={setActive} rogueCount={rogueCount}/>
 
-      <div style={{ marginLeft:220, flex:1, padding:"32px 40px", maxWidth:"calc(100vw - 220px)" }}>
+      <div className="dash-main" style={{ marginLeft:220, flex:1, padding:"32px 40px", maxWidth:"calc(100vw - 220px)" }}>
         <RogueAlert agents={agents} onReview={()=>setActive("security")}/>
         {loadError && <div role="alert" style={{ background:`${C.red}11`, border:`1px solid ${C.red}44`, borderRadius:6, color:C.red, fontSize:11, fontFamily:"'JetBrains Mono',monospace", padding:"10px 14px", marginBottom:16 }}>{loadError}{!loaded && !loading && <button onClick={()=>loadData(apiKey)} style={{ marginLeft:12, background:"transparent", border:`1px solid ${C.red}88`, borderRadius:4, color:C.red, padding:"4px 10px", cursor:"pointer", fontSize:10 }}>RETRY</button>}</div>}
         {loading ? (
