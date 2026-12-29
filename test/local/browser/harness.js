@@ -28,17 +28,11 @@ async function open({ env, viewport = { width: 1280, height: 900 }, hasTouch = f
     const request = route.request();
     const url = new URL(request.url());
     if (url.origin === SITE) {
-      // As vercel.json does: a real file, else one of the app's addresses, else 404.html.
+      // As Vercel does: a real file if there is one, otherwise the app.
       let file = path.join(BUILD, decodeURIComponent(url.pathname));
-      let status = 200;
-      if (url.pathname === "/") file = path.join(BUILD, "index.html");
-      if (!file.startsWith(BUILD) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
-        const app = HOSTING.rewrites.some((r) => new RegExp(`^${r.source}$`).test(url.pathname));
-        file = path.join(BUILD, app ? "index.html" : "404.html");
-        if (!app) status = 404;
-      }
+      if (!file.startsWith(BUILD) || !fs.existsSync(file) || !fs.statSync(file).isFile()) file = path.join(BUILD, "index.html");
       const headers = Object.fromEntries(HOSTING.headers[0].headers.map((x) => [x.key, x.value]));
-      return route.fulfill({ status, headers, contentType: TYPES[path.extname(file)] || "application/octet-stream", body: fs.readFileSync(file) });
+      return route.fulfill({ headers, contentType: TYPES[path.extname(file)] || "application/octet-stream", body: fs.readFileSync(file) });
     }
     if (url.origin === API) {
       const override = overrides.find(([m, re]) => (m === "*" || m === request.method()) && re.test(url.pathname));

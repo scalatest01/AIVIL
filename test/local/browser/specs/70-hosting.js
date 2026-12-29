@@ -2,12 +2,17 @@
 const { withApp, assert } = require("../harness");
 
 module.exports = [
-  withApp("hosting: unknown addresses are not found, the app's own are", async (h) => {
-    for (const where of ["/", "/app", "/signup", "/docs/", "/pricing", "/privacy", "/terms", "/beta", "/limitations", "/reset-password", "/agent/AGT-NOPE"]) {
-      assert.equal((await h.goto(where)).status(), 200, where);
+  withApp("hosting: an unknown address says so, the app's own do not", async (h) => {
+    const missing = h.page.getByRole("heading", { name: "Page not found" });
+    for (const where of ["/nope-page", "/docs/nope"]) {
+      await h.goto(where);
+      await missing.waitFor();
     }
-    assert.equal((await h.goto("/nope-page")).status(), 404);
-    await h.page.getByRole("heading", { name: "Page not found" }).waitFor();
+    for (const where of ["/", "/app", "/signup", "/docs/", "/pricing", "/privacy", "/terms", "/beta", "/limitations", "/reset-password", "/agent/AGT-NOPE"]) {
+      await h.goto(where);
+      await h.page.locator("#root *").first().waitFor();
+      assert.equal(await missing.count(), 0, where);
+    }
   }),
 
   withApp("hosting: pages send the security headers, and no page breaks its own rules", async (h) => {

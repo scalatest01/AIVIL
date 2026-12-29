@@ -8,6 +8,23 @@ import ResetPasswordPage from "./ResetPasswordPage";
 import AgentProfilePage from "./AgentProfilePage";
 import InfoPage, { INFO_LINKS } from "./InfoPages";
 
+// Hosting serves the app for every address, so the app says when there is nothing there.
+function NotFound() {
+  useEffect(() => {
+    document.title = "Page not found — AIVIL";
+    const robots = document.querySelector('meta[name="robots"]');
+    if (robots) robots.content = "noindex";
+  }, []);
+  const link = { color: "#c9a84c", padding: 12, display: "inline-block" };
+  return (
+    <main style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", padding: 20, background: "#04060c", color: "#dde4f0", fontFamily: "system-ui,sans-serif" }}>
+      <h1 style={{ color: "#c9a84c", fontWeight: 500, marginBottom: 12 }}>Page not found</h1>
+      <p>There is nothing at this address.</p>
+      <p><a href="/" style={link}>Home</a><a href="/docs" style={link}>Docs</a></p>
+    </main>
+  );
+}
+
 const getPage = () => {
   const path = window.location.pathname;
   if (path === "/app" || path === "/app/") return "dashboard";
@@ -18,7 +35,7 @@ const getPage = () => {
   if (path.startsWith("/agent/")) return "agent";
   const info = INFO_LINKS.find(([href]) => path === href || path === `${href}/`);
   if (info) return info[0].slice(1);
-  return "landing";
+  return path === "/" || path === "/index.html" ? "landing" : "not-found";
 };
 
 export default function App() {
@@ -43,6 +60,7 @@ if (page === "docs") return <DocsPage />;
 if (page === "pricing") return <PricingPage />;
 if (page === "reset-password") return <ResetPasswordPage />;
 if (page === "agent") return <AgentProfilePage />;
+if (page === "not-found") return <NotFound />;
 if (INFO_LINKS.some(([href]) => href === `/${page}`)) return <InfoPage page={page} />;
 return <Landing />;
 }
