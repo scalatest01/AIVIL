@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { InfoLinks } from "./InfoPages";
 
 const API = "https://api.aivildev.com";
 
@@ -229,6 +230,7 @@ export default function AgentProfilePage() {
               <a href="/" style={{ fontSize:11, color:C.gold, fontFamily:"'JetBrains Mono',monospace", textDecoration:"none" }}>
                 aivildev.com
               </a>
+              <div style={{ marginTop:12 }}><InfoLinks /></div>
             </div>
 
           </div>

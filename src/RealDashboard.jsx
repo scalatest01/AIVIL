@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useContext, createContext } from "react";
+import { InfoLinks } from "./InfoPages";
 import { SWITCH, forgetDashboardKey, rememberKey, storedKey } from "./dashboardSession";
 
 const API = "https://api.aivildev.com";
@@ -1640,6 +1641,7 @@ export default function RealDashboard() {
           <div style={{ textAlign:"center", fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>
             <a href="/signup#register" style={{ color:C.gold, textDecoration:"none" }}>Create account →</a>
           </div>
+          <div style={{ marginTop:14 }}><InfoLinks /></div>
         </div>
       </div>
     </div>

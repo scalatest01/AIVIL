@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { InfoLinks } from "./InfoPages";
 
 const C = {
   bg:"#04060c", surface:"#080c14", card:"#0d1220",
@@ -887,6 +888,7 @@ curl https://mcp.aivildev.com`}</Code>
             </div>
           </Section>
 
+          <div style={{ marginTop:40, paddingTop:16 }}><InfoLinks /></div>
         </div>
       </div>
     </div>
