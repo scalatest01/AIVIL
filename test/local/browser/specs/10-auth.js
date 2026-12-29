@@ -73,20 +73,10 @@ module.exports = [
     assert.equal(h.server.supabase.passwordOf(EMAIL), PASSWORD);
 
     await h.page.getByRole("link", { name: "GO TO DASHBOARD →" }).click();
-    await h.page.getByRole("button", { name: /No key yet/ }).click();
     await adminSignIn(h, EMAIL, PASSWORD);
-    await button(h, "CREATE KEY").waitFor();
-    await h.shot("04-key-management");
-    // The password box is emptied after sign-in; an empty one is explained.
-    await button(h, "CREATE KEY").click();
-    await see(h, "Enter your password first.");
-    await h.page.getByPlaceholder(/needed for every change/).fill("not-the-password");
-    await button(h, "CREATE KEY").click();
-    await see(h, "Wrong password");
-    await h.shot("05-wrong-password-for-key");
-    await h.page.getByPlaceholder(/needed for every change/).fill(PASSWORD);
-    await button(h, "CREATE KEY").click();
+    // A new account gets its first key from the sign-in itself.
     await see(h, "SHOWN ONCE");
+    await h.shot("04-key-management");
     const key = await h.page.getByText(/^aivil_[A-Za-z0-9_-]{20,}$/).innerText();
     await h.shot("06-first-key");
     const shown = await h.browserState();
@@ -95,8 +85,8 @@ module.exports = [
       assert.ok(!shown[place].includes(PASSWORD), `password in ${place}`);
     }
 
-    await h.page.getByPlaceholder(/^aivil_x/).fill(key);
-    await h.page.getByPlaceholder(/^aivil_x/).press("Enter");
+    // No copying and pasting: the new key opens the dashboard.
+    await button(h, "OPEN DASHBOARD →").click();
     await see(h, "My Agents");
     await see(h, "Welcome back");
     await h.shot("07-dashboard");

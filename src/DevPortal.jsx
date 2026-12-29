@@ -200,7 +200,7 @@ export default function DevPortal() {
           <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: 32, textAlign: "center" }}>
             <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 24, color: C.green, marginBottom: 8 }}>Check your email</div>
             <div style={{ fontSize: 12, color: C.textMid, fontFamily: "'JetBrains Mono',monospace", marginBottom: 24, lineHeight: 1.8 }}>
-              We sent a link to <span style={{ color: C.text }}>{form.email}</span>. Open it to set your password, then sign in to the dashboard and create your API key.<br/><br/>
+              We sent a link to <span style={{ color: C.text }}>{form.email}</span>. Open it to set your password, then sign in to the dashboard: your first API key is made for you.<br/><br/>
               Nothing arrived? Use "Forgot password?" on the sign-in form.
             </div>
             <span onClick={() => reset("login")} style={{ color: C.gold, cursor: "pointer", fontSize: 11, fontFamily: "'JetBrains Mono',monospace" }}>
@@ -223,10 +223,10 @@ export default function DevPortal() {
               <div style={{ fontSize: 12, color: C.textMid, fontFamily: "'JetBrains Mono',monospace" }}>{result.developer?.email}</div>
             </div>
             <div style={{ fontSize: 11, color: C.textMid, fontFamily: "'JetBrains Mono',monospace", marginBottom: 16, lineHeight: 1.8 }}>
-              The dashboard asks for an admin key. Use this account's key.
+              The dashboard asks for an admin key. No key yet? Sign in there and one is made for you.
             </div>
             <div style={{ display: "flex", gap: 10 }}>
-              <a href="/app" style={{ flex: 1, background: C.gold, border: "none", borderRadius: 5, color: C.bg, padding: "11px", fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, textAlign: "center", textDecoration: "none" }}>
+              <a href="/app#signin" style={{ flex: 1, background: C.gold, border: "none", borderRadius: 5, color: C.bg, padding: "11px", fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, textAlign: "center", textDecoration: "none" }}>
                 OPEN DASHBOARD →
               </a>
               <button onClick={() => { accountChanged(); setMode("login"); setResult(null); setForm({ email:"", password:"", name:"", company:"" }); }} style={{ background: "transparent", border: `1px solid ${C.border}`, borderRadius: 5, color: C.textDim, padding: "11px 20px", cursor: "pointer", fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace" }}>

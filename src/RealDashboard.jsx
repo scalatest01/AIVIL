@@ -721,7 +721,7 @@ const otherAccount = (account, developer) => {
 
 // Needs the account's email and password, never an API key. The session token is
 // held only in this component, so leaving the screen forgets it.
-function AdminKeys() {
+function AdminKeys({ onOpen }) {
   const account = useContext(DashboardAccount);
   const [token, setToken] = useState("");
   const [email, setEmail] = useState("");
@@ -756,6 +756,14 @@ function AdminKeys() {
     const mixed = otherAccount(account, data.developer);
     if (mixed) return setError(mixed);
     setToken(data.token);
+    if (!onOpen) return load(data.token);
+    // On the sign-in screen, a new account gets its first key without asking again.
+    const existing = await api("GET", "/account/keys", null, data.token);
+    if (existing.error) return setError(existing.error);
+    if (existing.keys.length) return setKeys(existing.keys);
+    const made = await api("POST", "/account/keys", { name: "Dashboard key", password }, data.token);
+    if (made.error) return setError(made.error);
+    setNewKey(made.api_key);
     await load(data.token);
   });
 
@@ -790,6 +798,7 @@ function AdminKeys() {
               <div style={{ fontSize:10, color:C.red, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:8 }}>⚠ SAVE NOW — SHOWN ONCE</div>
               <div style={{ fontSize:11, color:C.text, fontFamily:"'JetBrains Mono',monospace", wordBreak:"break-all", marginBottom:8 }}>{newKey}</div>
               <button onClick={()=>navigator.clipboard.writeText(newKey)} style={button}>COPY</button>
+              {onOpen && <button onClick={()=>onOpen(newKey)} style={{ ...button, color:C.gold, border:`1px solid ${C.gold}44`, marginLeft:8 }}>OPEN DASHBOARD →</button>}
             </div>
           )}
           <input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Password (needed for every change)" autoComplete="current-password" style={input}/>
@@ -1496,7 +1505,7 @@ export default function RealDashboard() {
   const [keyInput, setKeyInput] = useState("");
   const [loginError, setLoginError] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
-  const [manageKeys, setManageKeys] = useState(false);
+  const [manageKeys, setManageKeys] = useState(() => window.location.hash === "#signin");
   const [loadError, setLoadError] = useState("");
   const [loaded, setLoaded] = useState(false);
 
@@ -1546,9 +1555,9 @@ export default function RealDashboard() {
     setLoading(false);
   };
 
-  const handleLogin = async () => {
+  const handleLogin = async (given) => {
     if(loginLoading) return;
-    const entered = keyInput.trim();
+    const entered = (typeof given === "string" ? given : keyInput).trim();
     if(!entered.startsWith("aivil_")) { setLoginError("API key must start with aivil_"); return; }
     setLoginLoading(true); setLoginError("");
     try {
@@ -1615,11 +1624,11 @@ export default function RealDashboard() {
             <button onClick={()=>setManageKeys(!manageKeys)} style={{ background:"transparent", border:"none", color:C.textMid, cursor:"pointer", fontSize:10, padding:0, marginBottom:8, fontFamily:"'JetBrains Mono',monospace" }}>
               {manageKeys ? "▲" : "▼"} No key yet, or lost it?
             </button>
-            {manageKeys && <AdminKeys/>}
+            {manageKeys && <AdminKeys onOpen={handleLogin}/>}
           </div>
           <div style={{ background:C.goldDim, border:`1px solid ${C.gold}22`, borderRadius:5, padding:12, marginBottom:14 }}>
             <div style={{ fontSize:10, color:C.gold, fontFamily:"'JetBrains Mono',monospace", lineHeight:1.8 }}>
-              New here? <a href="/signup#register" style={{ color:C.gold }}>Sign up</a>, set your password from the email we send, then create your first key above.
+              New here? <a href="/signup#register" style={{ color:C.gold }}>Sign up</a>, set your password from the email we send, then sign in above: your first key is made for you.
             </div>
           </div>
           <div style={{ textAlign:"center", margin:"8px 0 12px" }}>
