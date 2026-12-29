@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useContext, createContext } from "react";
+import { SWITCH, forgetDashboardKey, rememberKey, storedKey } from "./dashboardSession";
 
 const API = "https://api.aivildev.com";
 const DEMO_KEY = "aivil_demo";
@@ -236,7 +237,7 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
               style={{ width:"100%", background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"8px 12px", fontFamily:"'JetBrains Mono',monospace", resize:"none" }}/>
           </div>
           <div style={{ marginBottom:16 }}>
-            <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:5 }}>JURISDICTION</div>
+            <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:5 }}>JURISDICTION (LABEL ONLY)</div>
             <select value={form.jurisdiction} onChange={e=>up("jurisdiction",e.target.value)}
               style={{ width:"100%", background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"8px 12px", fontFamily:"'JetBrains Mono',monospace" }}>
               <option>Delaware_USA</option><option>California_USA</option><option>EU_GDPR</option><option>UK_GDPR</option><option>Singapore</option>
@@ -320,7 +321,7 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
           <div style={{ background:"rgba(201,168,76,0.06)", border:`1px solid ${C.gold}44`, borderRadius:8, padding:16, marginBottom:16 }}>
             <div style={{ fontSize:11, color:C.gold, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:10 }}>⚠ POLICY RESPONSIBILITY NOTICE</div>
             <div style={{ fontSize:11, color:C.textMid, lineHeight:1.9 }}>
-              AIVIL enforces the policy you define. You are solely responsible for configuring your agent's policy correctly for your use case.
+              AIVIL checks the requests your agent sends it against the policy you define. It cannot stop an action the agent takes without asking. You are solely responsible for configuring your agent's policy correctly for your use case.
               <br/><br/>
               AIVIL is not liable for any losses, legal issues, damages, or incidents resulting from your agent's behavior within your defined policy.
               <br/><br/>
@@ -352,6 +353,7 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
 
 // ─── SIDEBAR ──────────────────────────────────────────────────────────────────
 function Sidebar({ active, setActive, rogueCount }) {
+  const account = useContext(DashboardAccount);
   const nav = [
     { id:"live", icon:"◎", label:"Live Feed" },
     { id:"overview", icon:"⊞", label:"Overview" },
@@ -377,6 +379,7 @@ function Sidebar({ active, setActive, rogueCount }) {
         ))}
       </div>
       <div style={{ padding:"14px 20px", borderTop:`1px solid ${C.border}` }}>
+        {account?.email && <div style={{ fontSize:10, color:C.textMid, fontFamily:"'JetBrains Mono',monospace", marginBottom:10, wordBreak:"break-all" }}>{account.email}</div>}
         <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:10 }}>
           <div style={{ width:6, height:6, borderRadius:"50%", background:C.green, boxShadow:`0 0 6px ${C.green}` }}/>
           <span style={{ fontSize:9, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>CONNECTED TO AIVIL</span>
@@ -706,9 +709,20 @@ function AgentKeys({ agent, apiKey, onClose }) {
 }
 
 // ─── ADMIN KEYS ───────────────────────────────────────────────────────────────
+// The account whose key the dashboard is using. null when it is not using one.
+const DashboardAccount = createContext(null);
+// One screen never mixes two accounts: an email sign-in must match the key.
+const otherAccount = (account, developer) => {
+  if (!account) return "";
+  if (!account.email) return "Could not confirm which account this dashboard uses. Reload and try again.";
+  return developer?.email === account.email ? ""
+    : `That is a different account from the one this dashboard shows (${account.email}). Sign out of the dashboard first.`;
+};
+
 // Needs the account's email and password, never an API key. The session token is
 // held only in this component, so leaving the screen forgets it.
 function AdminKeys() {
+  const account = useContext(DashboardAccount);
   const [token, setToken] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -739,6 +753,8 @@ function AdminKeys() {
     const data = await api("POST", "/auth/login", { email, password });
     setPassword("");
     if (!data.token) return setError(data.error || "Sign-in failed");
+    const mixed = otherAccount(account, data.developer);
+    if (mixed) return setError(mixed);
     setToken(data.token);
     await load(data.token);
   });
@@ -824,6 +840,7 @@ const APPROVAL_LABELS = {
 // Needs the account's email and password, never an API key. The session token is
 // held only in this component.
 function ApprovalsScreen() {
+  const account = useContext(DashboardAccount);
   const [token, setToken] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -854,6 +871,8 @@ function ApprovalsScreen() {
     const data = await api("POST", "/auth/login", { email, password });
     setPassword("");
     if (!data.token) return setError(data.error || "Sign-in failed");
+    const mixed = otherAccount(account, data.developer);
+    if (mixed) return setError(mixed);
     setToken(data.token);
     await load(data.token);
   });
@@ -1072,7 +1091,7 @@ function AgentsScreen({ agents, apiKey, onRefresh, setActive }) {
                 • The agent will be permanently deactivated<br/>
                 • All future audit calls will be BLOCKED<br/>
                 • The agent cannot be reactivated after retiring<br/>
-                • Audit history is preserved forever
+                • Audit history is kept
               </div>
             </div>
             <div style={{ display:"flex", gap:10 }}>
@@ -1107,7 +1126,7 @@ function AuditScreen({ auditLogs }) {
     <div style={{ animation:"fadeUp 0.3s ease" }}>
       <div style={{ marginBottom:24 }}>
         <h1 style={{ fontFamily:"'Playfair Display',serif", fontSize:30, color:C.text, margin:0 }}>Audit Log</h1>
-        <p style={{ color:C.textDim, fontSize:11, margin:"4px 0 0", fontFamily:"'JetBrains Mono',monospace" }}>TAMPER-PROOF · CRYPTOGRAPHICALLY SIGNED · IMMUTABLE</p>
+        <p style={{ color:C.textDim, fontSize:11, margin:"4px 0 0", fontFamily:"'JetBrains Mono',monospace" }}>APPEND-ONLY LOG · SERVER-SIGNED VERDICTS</p>
       </div>
       <div style={{ display:"flex", gap:8, marginBottom:20 }}>
         {["ALL","APPROVED","ESCALATE","BLOCKED"].map(f=>(
@@ -1467,7 +1486,7 @@ function LiveScreen({ agents, apiKey }) {
 
 // ─── MAIN APP ─────────────────────────────────────────────────────────────────
 export default function RealDashboard() {
-  const [apiKey, setApiKey] = useState(() => sessionStorage.getItem("aivil_key") || "");
+  const [apiKey, setApiKey] = useState(storedKey);
   const [isDemoMode, setIsDemoMode] = useState(() => sessionStorage.getItem("aivil_demo") === "true");
   const [developer, setDeveloper] = useState(null);
   const [agents, setAgents] = useState([]);
@@ -1490,6 +1509,16 @@ export default function RealDashboard() {
     };
     window.addEventListener("aivil:unauthorized", signOut);
     return () => window.removeEventListener("aivil:unauthorized", signOut);
+  }, []);
+
+  // Another tab signed in or out, or the browser brought this page back from its
+  // history: start again, so that nothing of an earlier account stays on screen.
+  useEffect(() => {
+    const onStorage = (e) => { if(e.key === SWITCH && sessionStorage.getItem("aivil_key")) { forgetDashboardKey(); window.location.reload(); } };
+    const onPageShow = (e) => { if(e.persisted) window.location.reload(); };
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("pageshow", onPageShow);
+    return () => { window.removeEventListener("storage", onStorage); window.removeEventListener("pageshow", onPageShow); };
   }, []);
 
   const rogueCount = agents.filter(a=>a.status==="suspended").length;
@@ -1528,7 +1557,7 @@ export default function RealDashboard() {
       if(data.error) { setLoginError(data.status === 401 ? "Invalid API key. Check and try again." : data.error); return; }
       setApiKey(entered);
       setKeyInput("");
-      sessionStorage.setItem("aivil_key", entered);
+      rememberKey(entered);
       if(data.agents) { setAgents(data.agents); setLoaded(true); }
       await loadData(entered);
     } catch(e) {
@@ -1539,8 +1568,7 @@ export default function RealDashboard() {
   };
 
   const handleLogout = () => {
-    sessionStorage.removeItem("aivil_key");
-    sessionStorage.removeItem("aivil_demo");
+    forgetDashboardKey();
     setApiKey(""); setDeveloper(null); setAgents([]); setAuditLogs([]); setLoaded(false); setLoadError("");
     setIsDemoMode(false);
     window.goToHome();
@@ -1560,6 +1588,7 @@ export default function RealDashboard() {
   }, []);
 
   const isDemo = apiKey === DEMO_KEY || isDemoMode;
+  const account = apiKey && !isDemo ? { email: developer?.email } : null;
   if(!apiKey && !isDemoMode) return (
     <div style={{ minHeight:"100vh", background:C.bg, display:"flex", alignItems:"center", justifyContent:"center", padding:20 }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600&family=JetBrains+Mono:wght@300;400;500&display=swap');*{box-sizing:border-box;margin:0;padding:0;}@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}input::placeholder{color:#2a3a5a;}`}</style>
@@ -1608,7 +1637,7 @@ export default function RealDashboard() {
   );
 
   return (
-    <>
+    <DashboardAccount.Provider value={account}>
     {isDemo && (
       <div style={{ background:"#0d1220", borderBottom:"1px solid rgba(201,168,76,0.3)", padding:"10px 24px", display:"flex", alignItems:"center", justifyContent:"space-between", position:"sticky", top:0, zIndex:200 }}>
         <div style={{ display:"flex", alignItems:"center", gap:10 }}>
@@ -1644,6 +1673,6 @@ export default function RealDashboard() {
         )}
       </div>
     </div>
-    </>
+    </DashboardAccount.Provider>
   );
 }

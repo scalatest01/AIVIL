@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { accountChanged } from "./dashboardSession";
 
 const API = "https://api.aivildev.com";
 
@@ -57,6 +58,8 @@ export default function DevPortal() {
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error || "Login failed"); return; }
+      // The dashboard may still hold another account's key.
+      accountChanged();
       setResult(data);
       setMode("dashboard");
     } catch(e) {
@@ -217,11 +220,14 @@ export default function DevPortal() {
               <div style={{ fontSize: 10, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 6 }}>SIGNED IN AS</div>
               <div style={{ fontSize: 12, color: C.textMid, fontFamily: "'JetBrains Mono',monospace" }}>{result.developer?.email}</div>
             </div>
+            <div style={{ fontSize: 11, color: C.textMid, fontFamily: "'JetBrains Mono',monospace", marginBottom: 16, lineHeight: 1.8 }}>
+              The dashboard asks for an admin key. Use this account's key.
+            </div>
             <div style={{ display: "flex", gap: 10 }}>
-              <a href="/app" onClick={() => sessionStorage.removeItem("aivil_demo")} style={{ flex: 1, background: C.gold, border: "none", borderRadius: 5, color: C.bg, padding: "11px", fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, textAlign: "center", textDecoration: "none" }}>
+              <a href="/app" style={{ flex: 1, background: C.gold, border: "none", borderRadius: 5, color: C.bg, padding: "11px", fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, textAlign: "center", textDecoration: "none" }}>
                 OPEN DASHBOARD →
               </a>
-              <button onClick={() => { setMode("login"); setResult(null); setForm({ email:"", password:"", name:"", company:"" }); }} style={{ background: "transparent", border: `1px solid ${C.border}`, borderRadius: 5, color: C.textDim, padding: "11px 20px", cursor: "pointer", fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace" }}>
+              <button onClick={() => { accountChanged(); setMode("login"); setResult(null); setForm({ email:"", password:"", name:"", company:"" }); }} style={{ background: "transparent", border: `1px solid ${C.border}`, borderRadius: 5, color: C.textDim, padding: "11px 20px", cursor: "pointer", fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace" }}>
                 SIGN OUT
               </button>
             </div>
@@ -229,7 +235,7 @@ export default function DevPortal() {
         )}
 
         <div style={{ textAlign: "center", marginTop: 24, fontSize: 10, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1 }}>
-          Every agent. Registered. Accountable. Alive.
+          Registered agents. Recorded decisions.
         </div>
       </div>
     </div>
