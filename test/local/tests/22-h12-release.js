@@ -82,7 +82,8 @@ module.exports = [
   ["Vercel does not build main by itself, and still previews other branches", async () => {
     const vercel = JSON.parse(read("vercel.json"));
     assert.deepEqual(vercel.git.deploymentEnabled, { main: false });
-    assert.deepEqual(vercel.rewrites, [{ source: "/(.*)", destination: "/index.html" }]);
+    assert.deepEqual(vercel.rewrites, [{ source: "/(app|signup|docs|pricing|reset-password|beta|limitations|privacy|terms)/?", destination: "/index.html" },
+    { source: "/agent/(.*)", destination: "/index.html" }]);
   }],
 
   ["the workflow stops without its secrets and checks the server's identity", async () => {
