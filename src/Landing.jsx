@@ -169,7 +169,7 @@ function VerifySearch() {
   return (
     <div>
       <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-        <input
+        <input aria-label="Agent ID"
           value={input}
           onChange={e => { setInput(e.target.value); setError(""); }}
           onKeyDown={e => e.key === "Enter" && handleVerify()}

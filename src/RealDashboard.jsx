@@ -117,7 +117,7 @@ const TagInput = ({ value=[], onChange, color=C.green, placeholder="" }) => {
         ))}
       </div>
       <div style={{ display:"flex", gap:6 }}>
-        <input value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&add()} onBlur={add} placeholder={placeholder}
+        <input aria-label={placeholder || "Add an item"} value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&add()} onBlur={add} placeholder={placeholder}
           style={{ flex:1, background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:11, padding:"6px 10px", fontFamily:"'JetBrains Mono',monospace" }}/>
         <button onClick={add} style={{ background:"#1a2540", border:`1px solid ${C.border}`, borderRadius:4, color:C.textDim, padding:"0 10px", cursor:"pointer", fontSize:11, fontFamily:"'JetBrains Mono',monospace" }}>ADD</button>
       </div>
@@ -169,7 +169,7 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
   const inp = (key, label, type="text", ph="") => (
     <div style={{ marginBottom:14 }}>
       <div style={{ fontSize:11, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:5 }}>{label}</div>
-      <input type={type} value={form[key]??""} onChange={e=>up(key,type==="number"&&e.target.value!==""?parseFloat(e.target.value):e.target.value)} placeholder={ph}
+      <input aria-label={label} type={type} value={form[key]??""} onChange={e=>up(key,type==="number"&&e.target.value!==""?parseFloat(e.target.value):e.target.value)} placeholder={ph}
         style={{ width:"100%", background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"8px 12px", fontFamily:"'JetBrains Mono',monospace" }}/>
     </div>
   );
@@ -234,12 +234,12 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
           {inp("owner","OWNER / COMPANY","text","e.g. Acme Corp")}
           <div style={{ marginBottom:14 }}>
             <div style={{ fontSize:11, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:5 }}>PURPOSE</div>
-            <textarea value={form.purpose||""} onChange={e=>up("purpose",e.target.value)} placeholder="What is this agent for?" rows={3}
+            <textarea aria-label="Purpose" value={form.purpose||""} onChange={e=>up("purpose",e.target.value)} placeholder="What is this agent for?" rows={3}
               style={{ width:"100%", background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"8px 12px", fontFamily:"'JetBrains Mono',monospace", resize:"none" }}/>
           </div>
           <div style={{ marginBottom:16 }}>
             <div style={{ fontSize:11, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:5 }}>JURISDICTION (LABEL ONLY)</div>
-            <select value={form.jurisdiction} onChange={e=>up("jurisdiction",e.target.value)}
+            <select aria-label="Jurisdiction" value={form.jurisdiction} onChange={e=>up("jurisdiction",e.target.value)}
               style={{ width:"100%", background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"8px 12px", fontFamily:"'JetBrains Mono',monospace" }}>
               <option>Delaware_USA</option><option>California_USA</option><option>EU_GDPR</option><option>UK_GDPR</option><option>Singapore</option>
             </select>
@@ -489,7 +489,7 @@ function PolicyEditor({ agent, apiKey, onClose, onSaved }) {
   const inp = (key, label, type = "number") => (
     <div style={{ marginBottom: 16 }}>
       <div style={{ fontSize: 11, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 5 }}>{label}</div>
-      <input
+      <input aria-label={label}
         type={type}
         value={form[key]}
         onChange={e => up(key, type === "number" && e.target.value !== "" ? parseFloat(e.target.value) : e.target.value)}
@@ -678,7 +678,7 @@ function AgentKeys({ agent, apiKey, onClose }) {
         )}
         {agent.status !== "retired" && (
           <div style={{ display:"flex", gap:8, marginBottom:16 }}>
-            <input value={name} maxLength={100} onChange={e=>setName(e.target.value)} placeholder="Key name, e.g. production"
+            <input aria-label="Key name" value={name} maxLength={100} onChange={e=>setName(e.target.value)} placeholder="Key name, e.g. production"
               style={{ flex:1, background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"8px 12px", fontFamily:"'JetBrains Mono',monospace" }}/>
             <button disabled={busy} onClick={()=>change(base, name.trim() ? { name: name.trim() } : {})} style={{ ...button, color:C.gold, border:`1px solid ${C.gold}44` }}>CREATE KEY</button>
           </div>
@@ -788,8 +788,8 @@ function AdminKeys({ onOpen }) {
       {!token ? (
         <div>
           <div style={{ fontSize:12, color:C.textMid, marginBottom:10 }}>Sign in with your email and password to manage admin keys.</div>
-          <input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Email" style={input}/>
-          <input type="password" value={password} onChange={e=>setPassword(e.target.value)} onKeyDown={e=>e.key==="Enter"&&signIn()} placeholder="Password" style={input}/>
+          <input aria-label="Email" type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Email" style={input}/>
+          <input aria-label="Password" type="password" value={password} onChange={e=>setPassword(e.target.value)} onKeyDown={e=>e.key==="Enter"&&signIn()} placeholder="Password" style={input}/>
           <button disabled={busy} onClick={signIn} style={{ ...button, color:C.gold, border:`1px solid ${C.gold}44` }}>SIGN IN</button>
         </div>
       ) : (
@@ -802,9 +802,9 @@ function AdminKeys({ onOpen }) {
               {onOpen && <button onClick={()=>onOpen(newKey)} style={{ ...button, color:C.gold, border:`1px solid ${C.gold}44`, marginLeft:8 }}>OPEN DASHBOARD →</button>}
             </div>
           )}
-          <input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Password (needed for every change)" autoComplete="current-password" style={input}/>
+          <input aria-label="Password" type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Password (needed for every change)" autoComplete="current-password" style={input}/>
           <div style={{ display:"flex", gap:8 }}>
-            <input value={name} maxLength={100} onChange={e=>setName(e.target.value)} placeholder="Name for a new admin key" style={{ ...input, flex:1 }}/>
+            <input aria-label="Name for a new admin key" value={name} maxLength={100} onChange={e=>setName(e.target.value)} placeholder="Name for a new admin key" style={{ ...input, flex:1 }}/>
             <button disabled={busy} onClick={()=>change("/account/keys", name.trim() ? { name: name.trim() } : {})} style={{ ...button, color:C.gold, border:`1px solid ${C.gold}44`, marginBottom:8 }}>CREATE KEY</button>
           </div>
           {keys.map(k => (
@@ -943,13 +943,13 @@ function ApprovalsScreen() {
       {!token ? (
         <div style={{ maxWidth:420 }}>
           <div style={{ fontSize:12, color:C.textMid, marginBottom:10 }}>Sign in with your email and password to approve or reject. An API key cannot.</div>
-          <input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Email" style={input}/>
-          <input type="password" value={password} onChange={e=>setPassword(e.target.value)} onKeyDown={e=>e.key==="Enter"&&signIn()} placeholder="Password" style={input}/>
+          <input aria-label="Email" type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Email" style={input}/>
+          <input aria-label="Password" type="password" value={password} onChange={e=>setPassword(e.target.value)} onKeyDown={e=>e.key==="Enter"&&signIn()} placeholder="Password" style={input}/>
           <button disabled={busy} onClick={signIn} style={{ ...button, color:C.gold, border:`1px solid ${C.gold}44` }}>SIGN IN</button>
         </div>
       ) : (
         <div style={{ maxWidth:760 }}>
-          <input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Password (needed to approve)" autoComplete="current-password" style={{ ...input, maxWidth:420 }}/>
+          <input aria-label="Password" type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Password (needed to approve)" autoComplete="current-password" style={{ ...input, maxWidth:420 }}/>
           <div style={{ display:"flex", gap:8, marginBottom:14 }}>
             <button disabled={busy} onClick={()=>run(()=>load(token))} style={button}>REFRESH</button>
             <button onClick={()=>signOut()} style={button}>SIGN OUT OF APPROVALS</button>
@@ -1364,7 +1364,7 @@ function LiveScreen({ agents, apiKey }) {
 
       <div style={{ marginBottom:20 }}>
         <div style={{ fontSize:11, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:6 }}>MONITOR AGENT</div>
-        <select value={selectedAgentId} onChange={e=>setSelectedAgentId(e.target.value)}
+        <select aria-label="Agent to monitor" value={selectedAgentId} onChange={e=>setSelectedAgentId(e.target.value)}
           style={{ background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"8px 12px", fontFamily:"'JetBrains Mono',monospace", minWidth:280 }}>
           <option value="">Select an agent…</option>
           {agents.map(a=><option key={a.id} value={a.id}>{a.name} — {a.role}</option>)}
@@ -1612,7 +1612,7 @@ export default function RealDashboard() {
           <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", marginBottom:20 }}>Use your admin key</div>
           <div style={{ marginBottom:16 }}>
             <div style={{ fontSize:11, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:5 }}>API KEY</div>
-            <input type="password" autoComplete="off" value={keyInput} onChange={e=>setKeyInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&handleLogin()} placeholder="aivil_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            <input aria-label="API key" type="password" autoComplete="off" value={keyInput} onChange={e=>setKeyInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&handleLogin()} placeholder="aivil_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
               style={{ width:"100%", background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, outline:"none", color:C.text, fontSize:12, padding:"9px 12px", fontFamily:"'JetBrains Mono',monospace" }}/>
           </div>
           {loginError && (

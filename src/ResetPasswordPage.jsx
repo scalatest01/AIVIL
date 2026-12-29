@@ -123,7 +123,7 @@ export default function ResetPasswordPage() {
 
             <div style={{ marginBottom: 16 }}>
               <div style={{ fontSize: 11, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 6 }}>NEW PASSWORD</div>
-              <input
+              <input aria-label="New password"
                 type="password"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
@@ -134,7 +134,7 @@ export default function ResetPasswordPage() {
 
             <div style={{ marginBottom: 20 }}>
               <div style={{ fontSize: 11, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 6 }}>CONFIRM PASSWORD</div>
-              <input
+              <input aria-label="Repeat password"
                 type="password"
                 value={confirm}
                 onChange={e => setConfirm(e.target.value)}

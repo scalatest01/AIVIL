@@ -89,7 +89,7 @@ export default function DevPortal() {
   const inp = (key, label, type = "text", placeholder = "") => (
     <div style={{ marginBottom: 16 }}>
       <div style={{ fontSize: 11, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 6 }}>{label}</div>
-      <input
+      <input aria-label={label}
         type={type}
         value={form[key]}
         onChange={e => up(key, e.target.value)}
