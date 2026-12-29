@@ -165,10 +165,7 @@ where policy->>'requires_human_signoff_over' = policy->>'spending_limit';
 
 This describes the npm package `aivil` 3.0.0. No setting and no failure produces `APPROVED`. Proceed only when `verdict.status === "APPROVED"`.
 
-
-> **Warning: in 2.3.2, `fallback: "approve"` approves without checking.** It is enough on its own. If the request times out or cannot connect, `audit()` returns `APPROVE` for any action of any amount. No policy, spending limit or human approval is checked, and there is no second setting that protects you. `"approved"` is worse: it returns `APPROVED`. The Python package `aivil-python` 1.0.0 does the same with `fallback_behavior`. Keep the default.
-
-| What happened | Result of `audit()` in 2.3.2 |
+| What happened | Result of `audit()` |
 |---|---|
 | Timeout, connection failure, server error (5xx), unreadable or invalid answer | your fallback, `ESCALATE` (default) or `BLOCKED`, with `fallback: true` |
 | Refused request (4xx: bad key, plan limit, invalid action) | throws an `AIVILError`. Treat it as not approved |
