@@ -40,7 +40,6 @@ const PAGES = {
       ]],
       ["Services that handle data", [
         "Supabase (database and sign-in), Hetzner (API server), Vercel (website), Resend (email), ImprovMX (forwards mail sent to us).",
-        "Google Analytics runs on the home, pricing, docs and public agent pages, not on the dashboard, sign-up or password pages. It sets cookies and is sent the page address without its query or fragment. We use it to see which pages are visited.",
         "Google Fonts serves the fonts, so your browser contacts Google.",
         "If you set a webhook, event data is sent to your address.",
         "Some of these companies are based in the United States, so data may be processed outside the European Union.",

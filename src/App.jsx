@@ -26,7 +26,7 @@ export default function App() {
 
   useEffect(() => {
     // The dashboard and sign-up are loaded afresh, so that nothing loaded on a
-    // public page (analytics) is still running where keys and passwords are typed.
+    // public page is still running where keys and passwords are typed.
     window.goToApp = () => window.location.assign("/app");
     window.goToHome = () => { window.history.pushState({}, "", "/"); setPage("landing"); window.scrollTo(0, 0); };
     window.goToSignup = () => window.location.assign("/signup#register");

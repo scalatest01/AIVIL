@@ -101,23 +101,6 @@
     }
     </script>
 
-    <!-- ─── GOOGLE ANALYTICS ──────────────────────────────────────────────── -->
-    <!-- Public pages only. Never on the dashboard, sign-in, sign-up or password
-         reset: a third-party script could read what is typed there. A list of
-         what may load it, so that a new page is private until someone says otherwise. -->
-    <script>
-      if (/^\/(pricing\/?|docs\/?|agent\/[^/]+\/?)?$/.test(location.pathname)) {
-        window.dataLayer = window.dataLayer || [];
-        window.gtag = function () { dataLayer.push(arguments); };
-        gtag('js', new Date());
-        // Never send the query or fragment.
-        gtag('config', 'G-TD6TJXXNE9', { page_location: location.origin + location.pathname });
-        var tag = document.createElement('script');
-        tag.async = true;
-        tag.src = 'https://www.googletagmanager.com/gtag/js?id=G-TD6TJXXNE9';
-        document.head.appendChild(tag);
-      }
-    </script>
   </head>
   <body>
     <div id="root"></div>
