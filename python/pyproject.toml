@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aivil-python"
-version = "2.0.0"
+version = "2.1.0"
 description = "SDK for AIVIL: policy checks, human approval and an audit log for AI agents"
 readme = "README.md"
 license = "MIT"

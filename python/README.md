@@ -45,8 +45,23 @@ or unreadable answer returns the fallback, `ESCALATE` (default) or `BLOCKED`, wi
 
 ## Human approval
 
-This SDK has no methods for approval requests yet. Use the REST API: see
-https://aivildev.com/docs.
+An `ESCALATE` verdict may carry `approval_id`. The account owner approves or rejects it in
+the dashboard. Then claim it, once, just before acting:
+
+```python
+approval_id = verdict.get("approval_id")
+if approval_id and aivil.get_approval(agent_id, approval_id)["status"] == "approved":
+    aivil.claim_approval(agent_id, approval_id, action)  # raises if you must not act
+    # act, then say what happened
+    aivil.report_execution(agent_id, approval_id, "executed")
+```
+
+`action` is the same one you audited. These methods have no fallback: any failure raises.
+If `claim_approval` raises, do not act.
+
+## Changes in 2.1.0
+
+- Added `get_approval`, `claim_approval` and `report_execution`.
 
 ## Changes from 1.0.0
 

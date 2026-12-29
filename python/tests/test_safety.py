@@ -107,6 +107,31 @@ class Safety(unittest.TestCase):
             AIVIL("secret\nkey", api_url=self.url, retries=0).audit("AGT-1", ACTION)
         self.assertNotIn("secret", str(caught.exception))
 
+    def test_approvals_raise_unless_the_server_confirms(self):
+        calls = (lambda: self.sdk().get_approval("AGT-1", "APR-1"),
+                 lambda: self.sdk().claim_approval("AGT-1", "APR-1", ACTION))
+        other = {"success": True, "claimed": True, "approval_id": "APR-2", "approval": {"id": "APR-2"}}
+        for answer in ((200, "{}"), (200, "null"), (200, json.dumps(other)), (500, "{}"),
+                       (409, '{"error":"no","code":"ALREADY_CLAIMED"}')):
+            Server.reply = answer
+            for call in calls:
+                with self.assertRaises(AIVILError):
+                    call()
+
+    def test_approval_calls_and_refusal_reason(self):
+        Server.reply = (200, json.dumps({"success": True, "claimed": True, "approval_id": "APR-1",
+                                         "approval": {"id": "APR-1", "status": "approved"}}))
+        self.assertEqual(self.sdk().get_approval("AGT-1", "APR-1")["status"], "approved")
+        self.sdk().claim_approval("AGT-1", "APR-1", ACTION)
+        self.sdk().report_execution("AGT-1", "APR-1", "executed")
+        self.assertEqual(Server.hits, ["/agents/AGT-1/approvals/APR-1",
+                                       "/agents/AGT-1/approvals/APR-1/claim",
+                                       "/agents/AGT-1/approvals/APR-1/result"])
+        Server.reply = (409, '{"error":"used","code":"ALREADY_CLAIMED"}')
+        with self.assertRaises(AIVILError) as caught:
+            self.sdk().claim_approval("AGT-1", "APR-1", ACTION)
+        self.assertEqual(caught.exception.reason, "ALREADY_CLAIMED")
+
     def test_version(self):
         with open(os.path.join(os.path.dirname(__file__), "..", "pyproject.toml"), encoding="utf-8") as f:
             self.assertIn(f'version = "{__version__}"', f.read())

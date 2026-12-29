@@ -11,7 +11,7 @@ from urllib.parse import quote
 import requests
 from urllib3.exceptions import NewConnectionError
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 __all__ = ["AIVIL", "AIVILError", "AIVILAuthError", "AIVILPlanError", "AIVILTimeoutError"]
 
 AIVIL_API = "https://api.aivildev.com"
@@ -24,6 +24,7 @@ class AIVILError(Exception):
         super().__init__(message)
         self.code = code
         self.status = status
+        self.reason = None
 
 
 class AIVILAuthError(AIVILError):
@@ -129,7 +130,10 @@ class AIVIL:
                 raise AIVILError(message or "This needs an admin key", "AGENT_KEY_FORBIDDEN", 403)
             raise AIVILPlanError(message or "Plan limit", data.get("upgrade_url") if isinstance(data, dict) else None)
         if status >= 300:
-            raise AIVILError(message or f"Error {status}", "API_ERROR", status)
+            error = AIVILError(message or f"Error {status}", "API_ERROR", status)
+            # Why, when the server says: "MISMATCH", "ALREADY_CLAIMED", ...
+            error.reason = data.get("code") if isinstance(data, dict) else None
+            raise error
         if not isinstance(data, dict):
             raise AIVILError(f"Server returned an unreadable answer (status {status})", "PARSE_ERROR", status)
         return data
@@ -157,6 +161,40 @@ class AIVIL:
         warnings.warn(f"[AIVIL] No verdict ({failure}). Fallback: {status}")
         return {"status": status, "reason": f"AIVIL gave no verdict. Fallback: {status}",
                 "flags": ["AIVIL_FALLBACK"], "agent_id": agent_id, "fallback": True}
+
+    # Approvals. An ESCALATE verdict may carry approval_id. The account owner decides
+    # in the dashboard; the SDK cannot. There is no fallback here: any failure raises.
+
+    def _approval_path(self, agent_id, approval_id):
+        return f"/agents/{_segment(agent_id, 'agent_id')}/approvals/{_segment(approval_id, 'approval_id')}"
+
+    def get_approval(self, agent_id, approval_id):
+        """The request and its status: "pending", "approved", "rejected", ..."""
+        data = self._request("GET", self._approval_path(agent_id, approval_id))
+        approval = data.get("approval")
+        if data.get("success") is not True or not isinstance(approval, dict) or approval.get("id") != approval_id:
+            raise AIVILError("The response did not hold the request. Do not proceed.", "BAD_RESPONSE", 502)
+        return approval
+
+    def claim_approval(self, agent_id, approval_id, action):
+        """Take an approved request, once, just before acting. Proceed only if this returns.
+
+        Pass the same type, amount, domain and description you audited. If the answer
+        is lost the approval may be used up: do not act.
+        """
+        sent = {k: action[k] for k in ("type", "amount", "domain", "description") if k in action}
+        data = self._request("POST", self._approval_path(agent_id, approval_id) + "/claim", {"action": sent})
+        if (data.get("success") is not True or data.get("claimed") is not True
+                or data.get("approval_id") != approval_id):
+            raise AIVILError("The response did not confirm the claim. Do not proceed.", "BAD_RESPONSE", 502)
+        return data
+
+    def report_execution(self, agent_id, approval_id, outcome, reference=None):
+        """Say what happened: "executed" or "failed". AIVIL records it and does not verify it."""
+        body = {"outcome": outcome}
+        if reference is not None:
+            body["reference"] = reference
+        return self._request("POST", self._approval_path(agent_id, approval_id) + "/result", body)
 
     def list_agents(self):
         return self._request("GET", "/agents")["agents"]
