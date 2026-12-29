@@ -30,11 +30,14 @@ module.exports = [
     assert.ok(h.external.every((u) => /google|gstatic/.test(u)), h.external.join(" "));
   }),
 
-  withApp("unfinished legal pages say they are drafts", async (h) => {
+  withApp("legal pages name the operator and a contact", async (h) => {
     for (const where of ["/privacy", "/terms"]) {
       await h.goto(where);
-      await h.page.getByRole("note").waitFor();
-      assert.match(await h.page.getByRole("note").innerText(), /Draft/, where);
+      await h.page.getByRole("heading", { level: 1 }).waitFor();
+      const text = await h.page.locator("main").innerText();
+      assert.match(text, /Utkarsh Tripathi, Berlin/, where);
+      assert.match(text, /support@aivildev\.com/, where);
+      assert.doesNotMatch(text, /Draft/, where);
     }
   }),
 

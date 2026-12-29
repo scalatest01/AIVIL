@@ -6,51 +6,94 @@ const SUPPORT = "support@aivildev.com";
 
 const mail = <a href={`mailto:${SUPPORT}`} style={{ color: C.gold }}>{SUPPORT}</a>;
 
+const OPERATOR = "AIVIL is run by Utkarsh Tripathi, Berlin, Germany.";
+const UPDATED = "Last updated 29 December 2026.";
+
 const PAGES = {
   privacy: {
     title: "Privacy",
-    draft: "This page describes what AIVIL stores and which services handle it. It is not yet a complete privacy policy: it has not been reviewed by a lawyer.",
+    note: UPDATED,
     sections: [
+      ["Who is responsible", [
+        OPERATOR,
+        <>Contact for anything about your data: {mail}.</>,
+      ]],
       ["What we store", [
-        "Account: email address, name, company and plan. Passwords are handled by Supabase Auth.",
+        "Account: email address, name, company and plan. Supabase Auth checks and stores your password; our API passes it on and does not keep it.",
         "Keys: a hash and short prefix of each API key, its name and when it was last used.",
         "Agents: the name, role, owner, purpose, jurisdiction, policy and spending totals you give or that follow from your requests.",
         "Decisions: for each audited action its type, domain, amount, description, verdict and reason, and the history of approval requests.",
         "Webhooks: the address you set.",
+        "Your IP address is used to limit how often requests can be made. Our hosting providers may also record it in their logs.",
+        "The dashboard keeps your key in your browser tab's storage until you sign out or close the tab.",
+      ]],
+      ["Why we use it, and on what basis", [
+        "To provide the service you signed up for, including the emails it sends (GDPR Article 6(1)(b)).",
+        "To keep the service secure and prevent abuse, which is our legitimate interest (Article 6(1)(f)).",
+        "To answer you when you write to us (Article 6(1)(b) and (f)).",
       ]],
       ["Do not send sensitive data", [
         "Action descriptions and agent fields are stored as you send them. Do not put personal, health, payment or other sensitive data in them.",
       ]],
       ["What is public", [
-        "Anyone who has an agent's ID can see its name, role, owner, jurisdiction, status, trust score, creation date and public key.",
+        "Anyone who has an agent's ID can see its name, role, owner, jurisdiction, status, trust score, creation date and public key. Do not put a person's name in these fields unless it may be public.",
       ]],
       ["Services that handle data", [
         "Supabase (database and sign-in), Hetzner (API server), Vercel (website), Resend (email), ImprovMX (forwards mail sent to us).",
-        "Google Analytics runs on the home, pricing, docs and public agent pages, not on the dashboard, sign-up or password pages. It is sent the page address without its query or fragment.",
+        "Google Analytics runs on the home, pricing, docs and public agent pages, not on the dashboard, sign-up or password pages. It sets cookies and is sent the page address without its query or fragment. We use it to see which pages are visited.",
         "Google Fonts serves the fonts, so your browser contacts Google.",
         "If you set a webhook, event data is sent to your address.",
+        "Some of these companies are based in the United States, so data may be processed outside the European Union.",
       ]],
       ["Email we send", [
         "Password links, alerts when an agent is suspended for repeated violations, and a summary of the previous day's activity.",
       ]],
       ["Keeping and deleting", [
-        "Records are kept until deleted by us. There is no self-service account deletion, and the decision log cannot be edited through the service.",
-        <>To ask about your data or ask for it to be deleted, email {mail}.</>,
+        "Account, agent and decision records are kept until you ask us to delete them or we close the service.",
+        "There is no self-service account deletion, and the decision log cannot be edited through the service. Email us and we delete by hand.",
+      ]],
+      ["Your rights", [
+        "You can ask for a copy of your data, to have it corrected or deleted, to restrict or object to its use, and to receive it in a portable form.",
+        <>Email {mail}. We answer within one month.</>,
+        "You can also complain to a data protection authority, for example the Berlin Commissioner for Data Protection and Freedom of Information.",
       ]],
     ],
   },
   terms: {
     title: "Terms of use",
-    draft: "Terms of use are not yet written. What follows is a plain description of the service, not a contract.",
+    note: UPDATED,
     sections: [
+      ["Who provides the service", [
+        OPERATOR,
+        "By creating an account or using a key you accept these terms. You must be at least 18.",
+      ]],
       ["The service", [
         "AIVIL answers whether an action your agent describes is allowed by the policy you set, and records that answer.",
-        "It is free during early access. There is no paid plan, service level or uptime promise.",
+        "It is a beta, free during early access, with up to 5 agents and 1,000 audits per month. There is no paid plan, service level or uptime promise.",
+        "It may change, have errors or be unavailable.",
       ]],
       ["What stays your responsibility", [
         "Your code must ask before acting and must obey the answer. AIVIL cannot stop an agent that does not ask.",
         "Keep your keys secret and give agents agent keys, never your admin key.",
+        "You are responsible for what your agents do and for keeping your own records and backups.",
         "AIVIL is not a compliance certification or legal advice.",
+      ]],
+      ["Acceptable use", [
+        "Do not use AIVIL for unlawful purposes, try to access other people's data, disrupt the service or get around its limits.",
+        "Do not send personal, health, payment or other sensitive data in actions or agent fields.",
+      ]],
+      ["Liability", [
+        "We are fully liable for intent and gross negligence, for injury to life, body or health, and wherever the law requires it.",
+        "For slight negligence we are liable only for breach of an essential duty of this contract, and only for the damage that is typical and foreseeable.",
+        "Otherwise our liability is excluded.",
+      ]],
+      ["Ending and changes", [
+        "You can stop using AIVIL at any time and ask us to delete your account.",
+        "We may suspend an account that breaks these terms. We may end the beta, with reasonable notice where we can.",
+        "If we change these terms we will update this page and, for important changes, email account holders.",
+      ]],
+      ["Law", [
+        "German law applies. If you are a consumer, the protections of the law where you live still apply.",
       ]],
       ["Contact", [<>Email {mail}.</>]],
     ],
@@ -118,13 +161,13 @@ export function InfoLinks({ color = C.dim }) {
 }
 
 export default function InfoPage({ page }) {
-  const { title, draft, sections } = PAGES[page];
+  const { title, note, sections } = PAGES[page];
   return (
     <div style={{ background: C.bg, minHeight: "100vh", color: C.text, fontFamily: "system-ui,sans-serif" }}>
       <main style={{ maxWidth: 720, margin: "0 auto", padding: "40px 20px 60px", lineHeight: 1.7 }}>
         <a href="/" style={{ color: C.gold, letterSpacing: 3, textDecoration: "none" }}>AIVIL</a>
         <h1 style={{ fontSize: 28, margin: "28px 0 16px" }}>{title}</h1>
-        {draft && <p role="note" style={{ border: `1px solid ${C.gold}`, borderRadius: 6, padding: "12px 16px" }}><b>Draft.</b> {draft}</p>}
+        {note && <p style={{ color: C.dim, fontSize: 13 }}>{note}</p>}
         {sections.map(([heading, items]) => (
           <section key={heading}>
             <h2 style={{ fontSize: 16, color: C.gold, margin: "28px 0 8px" }}>{heading}</h2>
