@@ -16,11 +16,11 @@ const HOSTING = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8
 const TYPES = { ".html": "text/html", ".js": "application/javascript", ".css": "text/css", ".json": "application/json",
   ".txt": "text/plain", ".xml": "application/xml", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon" };
 
-async function open({ env, viewport = { width: 1280, height: 900 } } = {}) {
+async function open({ env, viewport = { width: 1280, height: 900 }, hasTouch = false } = {}) {
   if (!fs.existsSync(path.join(BUILD, "index.html"))) throw new Error("No build/ folder. Run: npm run build (in the project root)");
   const server = await boot(env);
   const browser = await chromium.launch({ channel: process.env.AIVIL_BROWSER || "msedge" });
-  const context = await browser.newContext({ viewport });
+  const context = await browser.newContext({ viewport, hasTouch });
   const h = { server, context, rows: (sql) => rows(server, sql), requests: [], consoleErrors: [], pageErrors: [], external: [] };
   const overrides = []; // [method or "*", RegExp on the path, handler(route)]
 

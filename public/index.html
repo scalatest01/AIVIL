@@ -106,6 +106,12 @@
     }
     </script>
 
+    <style>
+      @media (pointer: coarse) {
+        button, [role="button"] { min-height: 40px; min-width: 40px; }
+        nav a:not(.nav-extra), footer a, .info-links a { display: inline-flex; align-items: center; min-height: 40px; }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

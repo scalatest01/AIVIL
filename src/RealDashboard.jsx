@@ -1629,7 +1629,7 @@ export default function RealDashboard() {
           </div>
           <div style={{ background:C.goldDim, border:`1px solid ${C.gold}22`, borderRadius:5, padding:12, marginBottom:14 }}>
             <div style={{ fontSize:11, color:C.gold, fontFamily:"'JetBrains Mono',monospace", lineHeight:1.8 }}>
-              New here? <a href="/signup#register" style={{ color:C.gold }}>Sign up</a>, set your password from the email we send, then sign in above: your first key is made for you.
+              New here? <a href="/signup#register" style={{ color:C.gold }}>Sign up</a>, set your password from the email we send, then sign in under “No key yet” above: your first key is made for you.
             </div>
           </div>
           <div style={{ textAlign:"center", margin:"8px 0 12px" }}>

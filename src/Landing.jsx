@@ -353,7 +353,6 @@ export default function Landing() {
         @keyframes glow { 0%,100%{opacity:0.4} 50%{opacity:1} }
         @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
         @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
-        @keyframes marquee { from{transform:translateX(0)} to{transform:translateX(-50%)} }
         @media (max-width: 600px) { .site-nav { padding: 14px 16px !important; } .site-nav > div { gap: 14px !important; } .nav-extra { display: none; } }
       `}</style>
 
@@ -361,10 +360,10 @@ export default function Landing() {
       <nav className="site-nav" style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 100, padding: "18px 48px", display: "flex", alignItems: "center", justifyContent: "space-between", background: "rgba(5,8,15,0.85)", backdropFilter: "blur(20px)", borderBottom: "1px solid rgba(201,168,76,0.08)" }}>
         <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 22, color: "#c9a84c", letterSpacing: 4, fontWeight: 600 }}>AIVIL</div>
         <div style={{ display: "flex", gap: 24, alignItems: "center" }}>
-          <span onClick={() => window.goToDocs()} style={{ fontSize: 12, color: "#6b7a9a", letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", cursor: "pointer" }}
-            onMouseEnter={e => e.target.style.color = "#c9a84c"} onMouseLeave={e => e.target.style.color = "#6b7a9a"}>Docs</span>
-          <span onClick={() => window.goToPricing()} style={{ fontSize: 12, color: "#6b7a9a", letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", cursor: "pointer" }}
-            onMouseEnter={e => e.target.style.color = "#c9a84c"} onMouseLeave={e => e.target.style.color = "#6b7a9a"}>Pricing</span>
+          <a href="/docs" onClick={e => { e.preventDefault(); window.goToDocs(); }} style={{ textDecoration: "none", fontSize: 12, color: "#6b7a9a", letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", cursor: "pointer" }}
+            onMouseEnter={e => e.target.style.color = "#c9a84c"} onMouseLeave={e => e.target.style.color = "#6b7a9a"}>Docs</a>
+          <a href="/pricing" onClick={e => { e.preventDefault(); window.goToPricing(); }} style={{ textDecoration: "none", fontSize: 12, color: "#6b7a9a", letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", cursor: "pointer" }}
+            onMouseEnter={e => e.target.style.color = "#c9a84c"} onMouseLeave={e => e.target.style.color = "#6b7a9a"}>Pricing</a>
           <a className="nav-extra" href="https://github.com/scalatest01/AIVIL" target="_blank" rel="noreferrer" style={{ fontSize: 12, color: "#6b7a9a", letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace" }}
             onMouseEnter={e => e.target.style.color = "#c9a84c"} onMouseLeave={e => e.target.style.color = "#6b7a9a"}>GitHub</a>
           <a className="nav-extra" href="https://npmjs.com/package/aivil" target="_blank" rel="noreferrer" style={{ fontSize: 12, color: "#6b7a9a", letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace" }}
@@ -382,7 +381,7 @@ export default function Landing() {
 
         <div style={{ display: "flex", alignItems: "center", gap: 8, background: "rgba(201,168,76,0.08)", border: "1px solid rgba(201,168,76,0.2)", borderRadius: 20, padding: "6px 16px", marginBottom: 40, animation: "float 4s ease infinite" }}>
           <div style={{ width: 6, height: 6, borderRadius: "50%", background: "#00d68f", animation: "glow 2s infinite" }} />
-          <span style={{ fontSize: 11, color: "#c9a84c", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 2 }}>v1.0 · LIVE · OPEN SOURCE</span>
+          <span style={{ fontSize: 11, color: "#c9a84c", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 2 }}>EARLY ACCESS · OPEN SOURCE</span>
         </div>
 
         <h1 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: "clamp(48px,8vw,96px)", fontWeight: 300, textAlign: "center", lineHeight: 1.1, letterSpacing: -1, marginBottom: 24, maxWidth: 900 }}>
@@ -421,20 +420,6 @@ export default function Landing() {
 
         <LiveTerminal />
       </section>
-
-      {/* TICKER */}
-      <div style={{ borderTop: "1px solid rgba(201,168,76,0.1)", borderBottom: "1px solid rgba(201,168,76,0.1)", padding: "12px 0", overflow: "hidden", background: "rgba(201,168,76,0.03)" }}>
-        <div style={{ display: "flex", gap: 64, animation: "marquee 20s linear infinite", whiteSpace: "nowrap", width: "max-content" }}>
-          {[...Array(8)].map((_, i) => (
-            <div key={i} style={{ display: "flex", alignItems: "center", gap: 40 }}>
-              <span style={{ fontSize: 11, color: "#c9a84c", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 3 }}>✦ AGENT REGISTRY</span>
-              <span style={{ fontSize: 11, color: "#7b8bae", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 2 }}>OPEN SOURCE · MIT</span>
-              <span style={{ fontSize: 11, color: "#c9a84c", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 3 }}>✦ BUILT FOR HUMANITY</span>
-              <span style={{ fontSize: 11, color: "#7b8bae", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 2 }}>npm install aivil</span>
-            </div>
-          ))}
-        </div>
-      </div>
 
       {/* THE PROBLEM */}
       <section style={{ padding: "120px 48px", maxWidth: 1100, margin: "0 auto" }}>
@@ -557,7 +542,7 @@ export default function Landing() {
               "Every intelligence deserves an identity. Every action deserves a record."
             </h2>
             <p style={{ fontSize: 16, color: "#7b8bae", lineHeight: 1.9, marginBottom: 48, fontWeight: 300 }}>
-              We are building the civil registry for the second population on earth. Open source under the MIT license. Because the trust layer for AI should belong to everyone.
+              AIVIL records who your agents are, what they asked to do and what was decided. It is open source under the MIT license.
             </p>
             <div style={{ display: "flex", gap: 16, justifyContent: "center", flexWrap: "wrap" }}>
               <button onClick={() => window.goToSignup()} style={{ background: "#c9a84c", color: "#05080f", padding: "14px 36px", borderRadius: 4, fontSize: 12, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 500, border: "none", cursor: "pointer" }}>

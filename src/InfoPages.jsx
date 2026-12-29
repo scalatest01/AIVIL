@@ -153,7 +153,7 @@ export const INFO_LINKS = [["/beta", "Get started"], ["/limitations", "Limitatio
 
 export function InfoLinks({ color = C.dim }) {
   return (
-    <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontFamily: mono, fontSize: 11 }}>
+    <div className="info-links" style={{ display: "flex", gap: 16, flexWrap: "wrap", fontFamily: mono, fontSize: 11 }}>
       {INFO_LINKS.map(([href, label]) => <a key={href} href={href} style={{ color, textDecoration: "none" }}>{label}</a>)}
     </div>
   );
