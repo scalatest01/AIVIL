@@ -7,7 +7,7 @@ const API = "https://api.aivildev.com";
 const C = {
   bg:"#04060c", card:"#080c14", border:"#151f30",
   gold:"#c9a84c", goldDim:"rgba(201,168,76,0.1)",
-  text:"#dde4f0", textDim:"#3d5070", textMid:"#7a90b8",
+  text:"#dde4f0", textDim:"#7b8bae", textMid:"#7a90b8",
   green:"#00d68f", red:"#ff4d6a",
 };
 
@@ -88,7 +88,7 @@ export default function DevPortal() {
 
   const inp = (key, label, type = "text", placeholder = "") => (
     <div style={{ marginBottom: 16 }}>
-      <div style={{ fontSize: 10, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 6 }}>{label}</div>
+      <div style={{ fontSize: 11, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 6 }}>{label}</div>
       <input
         type={type}
         value={form[key]}
@@ -118,7 +118,7 @@ export default function DevPortal() {
         @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300&family=JetBrains+Mono:wght@300;400;500&display=swap');
         * { box-sizing: border-box; margin: 0; padding: 0; }
         @keyframes fadeUp { from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)} }
-        input::placeholder { color: #2a3a5a; }
+        input::placeholder { color: #5d6d90; }
       `}</style>
 
       <div style={{ width: "100%", maxWidth: 460, animation: "fadeUp 0.4s ease" }}>
@@ -126,7 +126,7 @@ export default function DevPortal() {
         {/* Logo */}
         <div style={{ textAlign: "center", marginBottom: 40 }}>
           <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 32, color: C.gold, letterSpacing: 4, marginBottom: 6 }}>AIVIL</div>
-          <div style={{ fontSize: 10, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", letterSpacing: 3 }}>AI VITAL IDENTITY LAYER</div>
+          <div style={{ fontSize: 11, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", letterSpacing: 3 }}>AI VITAL IDENTITY LAYER</div>
         </div>
 
         {/* LOGIN */}
@@ -219,7 +219,7 @@ export default function DevPortal() {
               </div>
             </div>
             <div style={{ background: "#030508", border: `1px solid ${C.border}`, borderRadius: 6, padding: 16, marginBottom: 20 }}>
-              <div style={{ fontSize: 10, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 6 }}>SIGNED IN AS</div>
+              <div style={{ fontSize: 11, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 6 }}>SIGNED IN AS</div>
               <div style={{ fontSize: 12, color: C.textMid, fontFamily: "'JetBrains Mono',monospace" }}>{result.developer?.email}</div>
             </div>
             <div style={{ fontSize: 11, color: C.textMid, fontFamily: "'JetBrains Mono',monospace", marginBottom: 16, lineHeight: 1.8 }}>
@@ -236,7 +236,7 @@ export default function DevPortal() {
           </div>
         )}
 
-        <div style={{ textAlign: "center", marginTop: 24, fontSize: 10, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1 }}>
+        <div style={{ textAlign: "center", marginTop: 24, fontSize: 11, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1 }}>
           Registered agents. Recorded decisions.
         </div>
       </div>

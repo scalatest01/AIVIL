@@ -5,7 +5,7 @@ const C = {
   bg:"#04060c", surface:"#080c14", card:"#0d1220",
   border:"#151f30", borderHover:"#2a3a60",
   gold:"#c9a84c", goldDim:"rgba(201,168,76,0.08)",
-  text:"#dde4f0", textDim:"#3d5070", textMid:"#7a90b8",
+  text:"#dde4f0", textDim:"#7b8bae", textMid:"#7a90b8",
   green:"#00d68f", red:"#ff4d6a", blue:"#4fc3f7",
 };
 
@@ -53,7 +53,7 @@ export default function PricingPage() {
           <a href="/docs" style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, textDecoration:"none" }}>Docs</a>
           <a className="nav-extra" href="https://github.com/scalatest01/AIVIL" target="_blank" rel="noreferrer" style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, textDecoration:"none" }}>GitHub</a>
           <a href="/app" style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, textDecoration:"none" }}>Dashboard</a>
-          <a href="/signup#register" style={{ background:C.gold, color:C.bg, padding:"7px 16px", borderRadius:4, fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, textDecoration:"none" }}>GET STARTED →</a>
+          <a href="/signup#register" style={{ background:C.gold, color:C.bg, padding:"7px 16px", borderRadius:4, fontSize:11, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, textDecoration:"none" }}>GET STARTED →</a>
         </div>
       </div>
 
@@ -78,7 +78,7 @@ export default function PricingPage() {
         <div style={{ maxWidth:480, margin:"0 auto 80px", padding:"0 20px" }}>
           <div style={{ background:C.card, border:`1px solid ${C.gold}66`, borderRadius:16, padding:"40px 36px", position:"relative", animation:"fadeUp 0.4s ease", textAlign:"center" }}>
 
-            <div style={{ position:"absolute", top:-14, left:"50%", transform:"translateX(-50%)", background:C.gold, color:C.bg, fontSize:9, letterSpacing:3, padding:"5px 18px", borderRadius:20, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, whiteSpace:"nowrap" }}>
+            <div style={{ position:"absolute", top:-14, left:"50%", transform:"translateX(-50%)", background:C.gold, color:C.bg, fontSize:11, letterSpacing:3, padding:"5px 18px", borderRadius:20, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, whiteSpace:"nowrap" }}>
               EARLY ACCESS
             </div>
 
@@ -150,7 +150,7 @@ export default function PricingPage() {
             <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginBottom:24 }}>
               Everything is free during early access. Create an account to use it today.
             </p>
-            <a href="/signup#register" style={{ display:"inline-block", background:C.gold, borderRadius:4, color:C.bg, padding:"10px 20px", fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", textDecoration:"none" }}>
+            <a href="/signup#register" style={{ display:"inline-block", background:C.gold, borderRadius:4, color:C.bg, padding:"10px 20px", fontSize:11, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", textDecoration:"none" }}>
               CREATE A FREE ACCOUNT →
             </a>
           </div>

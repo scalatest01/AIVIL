@@ -4,7 +4,7 @@ const C = {
   bg:"#04060c", surface:"#080c14", card:"#0d1220",
   border:"#151f30", borderHover:"#2a3a60",
   gold:"#c9a84c", goldDim:"rgba(201,168,76,0.08)",
-  text:"#dde4f0", textDim:"#3d5070", textMid:"#7a90b8",
+  text:"#dde4f0", textDim:"#7b8bae", textMid:"#7a90b8",
   green:"#00d68f", red:"#ff4d6a", blue:"#4fc3f7", purple:"#c792ea",
 };
 
@@ -29,8 +29,8 @@ const NAV_SECTIONS = [
 const Code = ({ children, lang = "javascript" }) => (
   <div style={{ background:"#030508", border:`1px solid ${C.border}`, borderRadius:8, overflow:"hidden", marginBottom:16 }}>
     <div style={{ padding:"8px 16px", borderBottom:`1px solid ${C.border}`, display:"flex", justifyContent:"space-between", alignItems:"center" }}>
-      <span style={{ fontSize:10, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2 }}>{lang.toUpperCase()}</span>
-      <button onClick={()=>navigator.clipboard.writeText(children)} style={{ background:"transparent", border:`1px solid ${C.border}`, borderRadius:3, color:C.textDim, padding:"2px 8px", cursor:"pointer", fontSize:9, fontFamily:"'JetBrains Mono',monospace" }}>COPY</button>
+      <span style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2 }}>{lang.toUpperCase()}</span>
+      <button onClick={()=>navigator.clipboard.writeText(children)} style={{ background:"transparent", border:`1px solid ${C.border}`, borderRadius:3, color:C.textDim, padding:"2px 8px", cursor:"pointer", fontSize:11, fontFamily:"'JetBrains Mono',monospace" }}>COPY</button>
     </div>
     <pre style={{ margin:0, padding:"16px", fontSize:12, color:C.text, fontFamily:"'JetBrains Mono',monospace", lineHeight:1.8, overflowX:"auto", whiteSpace:"pre" }}>
       {children}
@@ -50,8 +50,8 @@ const Param = ({ name, type, required, desc }) => (
   <div style={{ padding:"12px 0", borderBottom:`1px solid ${C.border}` }}>
     <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:4 }}>
       <code style={{ fontSize:12, color:C.blue, fontFamily:"'JetBrains Mono',monospace" }}>{name}</code>
-      <span style={{ fontSize:10, color:C.purple, fontFamily:"'JetBrains Mono',monospace" }}>{type}</span>
-      {required && <span style={{ fontSize:9, color:C.red, background:`${C.red}11`, border:`1px solid ${C.red}33`, padding:"1px 6px", borderRadius:3, fontFamily:"'JetBrains Mono',monospace" }}>required</span>}
+      <span style={{ fontSize:11, color:C.purple, fontFamily:"'JetBrains Mono',monospace" }}>{type}</span>
+      {required && <span style={{ fontSize:11, color:C.red, background:`${C.red}11`, border:`1px solid ${C.red}33`, padding:"1px 6px", borderRadius:3, fontFamily:"'JetBrains Mono',monospace" }}>required</span>}
     </div>
     <div style={{ fontSize:12, color:C.textMid, lineHeight:1.6 }}>{desc}</div>
   </div>
@@ -61,7 +61,7 @@ const Endpoint = ({ method, path, desc }) => {
   const colors = { GET:C.green, POST:C.blue, PATCH:C.gold, DELETE:C.red };
   return (
     <div style={{ display:"flex", alignItems:"center", gap:12, padding:"12px 16px", background:C.card, border:`1px solid ${C.border}`, borderRadius:6, marginBottom:8 }}>
-      <span style={{ fontSize:10, color:colors[method]||C.text, background:`${colors[method]||C.text}11`, border:`1px solid ${colors[method]||C.text}33`, padding:"3px 8px", borderRadius:3, fontFamily:"'JetBrains Mono',monospace", minWidth:52, textAlign:"center" }}>{method}</span>
+      <span style={{ fontSize:11, color:colors[method]||C.text, background:`${colors[method]||C.text}11`, border:`1px solid ${colors[method]||C.text}33`, padding:"3px 8px", borderRadius:3, fontFamily:"'JetBrains Mono',monospace", minWidth:52, textAlign:"center" }}>{method}</span>
       <code style={{ fontSize:12, color:C.text, fontFamily:"'JetBrains Mono',monospace", flex:1 }}>{path}</code>
       <span style={{ fontSize:11, color:C.textDim }}>{desc}</span>
     </div>
@@ -69,7 +69,7 @@ const Endpoint = ({ method, path, desc }) => {
 };
 
 const Badge = ({ label, color }) => (
-  <span style={{ fontSize:9, padding:"2px 8px", borderRadius:3, background:`${color}11`, border:`1px solid ${color}33`, color, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>{label}</span>
+  <span style={{ fontSize:11, padding:"2px 8px", borderRadius:3, background:`${color}11`, border:`1px solid ${color}33`, color, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>{label}</span>
 );
 
 const MCPTool = ({ name, desc }) => (
@@ -108,7 +108,7 @@ export default function DocsPage() {
           <a href="/" style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Home</a>
           <a href="/app" style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Dashboard</a>
           <a className="nav-extra" href="https://github.com/scalatest01/AIVIL" target="_blank" rel="noreferrer" style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>GitHub</a>
-          <a href="/signup#register" style={{ background:C.gold, color:C.bg, padding:"7px 16px", borderRadius:4, fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, textDecoration:"none" }}>GET API KEY →</a>
+          <a href="/signup#register" style={{ background:C.gold, color:C.bg, padding:"7px 16px", borderRadius:4, fontSize:11, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, textDecoration:"none" }}>GET API KEY →</a>
         </div>
       </div>
 
@@ -117,7 +117,7 @@ export default function DocsPage() {
         {/* Sidebar */}
         <div className="docs-side" style={{ width:240, position:"fixed", top:56, bottom:0, left:0, background:C.surface, borderRight:`1px solid ${C.border}`, overflowY:"auto", padding:"24px 0" }}>
           <div style={{ padding:"0 20px 16px", borderBottom:`1px solid ${C.border}`, marginBottom:16 }}>
-            <div style={{ fontSize:9, color:C.textDim, letterSpacing:3, fontFamily:"'JetBrains Mono',monospace" }}>DOCUMENTATION</div>
+            <div style={{ fontSize:11, color:C.textDim, letterSpacing:3, fontFamily:"'JetBrains Mono',monospace" }}>DOCUMENTATION</div>
           </div>
           {NAV_SECTIONS.map(s => (
             <button key={s.id} onClick={()=>scrollTo(s.id)} style={{ width:"100%", textAlign:"left", padding:"9px 20px", background:activeSection===s.id?C.goldDim:"transparent", borderLeft:activeSection===s.id?`2px solid ${C.gold}`:"2px solid transparent", border:"none", cursor:"pointer", color:activeSection===s.id?C.text:(s.id==="mcp"||s.id==="gateway")?C.gold:C.textDim, fontSize:12, fontFamily:"'JetBrains Mono',monospace", letterSpacing:0.5 }}>
@@ -125,7 +125,7 @@ export default function DocsPage() {
             </button>
           ))}
           <div style={{ padding:"20px", borderTop:`1px solid ${C.border}`, marginTop:16 }}>
-            <div style={{ fontSize:10, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", marginBottom:8 }}>NEED HELP?</div>
+            <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", marginBottom:8 }}>NEED HELP?</div>
             <a href="mailto:support@aivildev.com" style={{ fontSize:11, color:C.gold }}>support@aivildev.com</a>
           </div>
         </div>
@@ -474,7 +474,7 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
             </p>
 
             <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:16 }}>
-              <div style={{ fontSize:10, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:10 }}>API KEY FORMAT</div>
+              <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:10 }}>API KEY FORMAT</div>
               <div style={{ fontSize:12, color:C.textMid, lineHeight:2, fontFamily:"'JetBrains Mono',monospace" }}>
                 <div>Prefix: <span style={{ color:C.gold }}>aivil_</span></div>
                 <div>Length: 64 hex characters after prefix</div>
@@ -519,7 +519,7 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
             </div>
 
             <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:16, marginBottom:24 }}>
-              <div style={{ fontSize:10, color:C.red, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:8 }}>⚠ IMPORTANT</div>
+              <div style={{ fontSize:11, color:C.red, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:8 }}>⚠ IMPORTANT</div>
               <div style={{ fontSize:13, color:C.textMid, lineHeight:1.7 }}>
                 AIVIL does not generate or return private keys. To sign actions, create a P-256 key pair yourself, keep the private key, and send only the public key as <code style={{ color:C.blue }}>public_key_jwk</code>.
               </div>
@@ -700,7 +700,7 @@ console.log(verdict.agent_registry)
               ].map(([range, label, color])=>(
                 <div key={label} style={{ padding:"12px", background:C.card, border:`1px solid ${color}33`, borderRadius:6, textAlign:"center" }}>
                   <div style={{ fontSize:11, color, fontFamily:"'JetBrains Mono',monospace", marginBottom:4 }}>{label}</div>
-                  <div style={{ fontSize:10, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>score {range}</div>
+                  <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>score {range}</div>
                 </div>
               ))}
             </div>

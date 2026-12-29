@@ -118,15 +118,15 @@ function LiveTerminal() {
           <div style={{ width: 10, height: 10, borderRadius: "50%", background: "#ff4d6a" }}/>
           <div style={{ width: 10, height: 10, borderRadius: "50%", background: "#c9a84c" }}/>
           <div style={{ width: 10, height: 10, borderRadius: "50%", background: "#00d68f" }}/>
-          <span style={{ marginLeft: 8, fontSize: 11, color: "#3d5070", fontFamily: "'JetBrains Mono',monospace" }}>aivil — live demo</span>
+          <span style={{ marginLeft: 8, fontSize: 11, color: "#7b8bae", fontFamily: "'JetBrains Mono',monospace" }}>aivil — live demo</span>
           <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 6 }}>
             <div style={{ width: 6, height: 6, borderRadius: "50%", background: "#00d68f", boxShadow: "0 0 6px #00d68f", animation: "pulse 2s infinite" }}/>
-            <span style={{ fontSize: 9, color: "#00d68f", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1 }}>LIVE</span>
+            <span style={{ fontSize: 11, color: "#00d68f", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1 }}>LIVE</span>
           </div>
         </div>
         <div ref={terminalRef} style={{ padding: "20px", minHeight: 280, maxHeight: 320, overflowY: "auto", fontFamily: "'JetBrains Mono',monospace", fontSize: 12, lineHeight: 2 }}>
           {visibleSteps.length === 0 && (
-            <div style={{ color: "#3d5070", fontSize: 11 }}>
+            <div style={{ color: "#7b8bae", fontSize: 11 }}>
               <span style={{ color: "#c9a84c" }}>{">"} </span>
               <span style={{ animation: "blink 1s infinite" }}>_</span>
             </div>
@@ -138,12 +138,12 @@ function LiveTerminal() {
             </div>
           ))}
           {visibleSteps.length > 0 && visibleSteps.length < TERMINAL_STEPS.length && (
-            <div style={{ color: "#3d5070" }}><span style={{ color: "#c9a84c" }}>{">"} </span><span>_</span></div>
+            <div style={{ color: "#7b8bae" }}><span style={{ color: "#c9a84c" }}>{">"} </span><span>_</span></div>
           )}
         </div>
         <div style={{ padding: "12px 16px", borderTop: "1px solid rgba(201,168,76,0.1)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <span style={{ fontSize: 10, color: "#3d5070", fontFamily: "'JetBrains Mono',monospace" }}>npm install aivil</span>
-          <button onClick={() => { sessionStorage.setItem("aivil_demo", "true"); window.goToApp && window.goToApp(); }} style={{ background: "#c9a84c", border: "none", borderRadius: 4, color: "#05080f", padding: "6px 14px", cursor: "pointer", fontSize: 10, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700 }}>
+          <span style={{ fontSize: 11, color: "#7b8bae", fontFamily: "'JetBrains Mono',monospace" }}>npm install aivil</span>
+          <button onClick={() => { sessionStorage.setItem("aivil_demo", "true"); window.goToApp && window.goToApp(); }} style={{ background: "#c9a84c", border: "none", borderRadius: 4, color: "#05080f", padding: "6px 14px", cursor: "pointer", fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700 }}>
             ▶ TRY LIVE DEMO →
           </button>
         </div>
@@ -217,7 +217,7 @@ function LiveBoardDemo() {
     <section ref={ref} style={{ padding:"80px 48px", background:"#030508", borderTop:"1px solid rgba(201,168,76,0.08)" }}>
       <div style={{ maxWidth:900, margin:"0 auto" }}>
         <Reveal>
-          <div style={{ fontSize:10, color:"#c9a84c", letterSpacing:4, fontFamily:"'JetBrains Mono',monospace", marginBottom:16 }}>LIVE MONITORING</div>
+          <div style={{ fontSize:11, color:"#c9a84c", letterSpacing:4, fontFamily:"'JetBrains Mono',monospace", marginBottom:16 }}>LIVE MONITORING</div>
           <h2 style={{ fontFamily:"'Cormorant Garamond',serif", fontSize:"clamp(32px,4vw,56px)", fontWeight:300, lineHeight:1.2, marginBottom:16 }}>
             Watch your agent decide.<br/>
             <span style={{ fontStyle:"italic", color:"#c9a84c" }}>In real time.</span>
@@ -233,11 +233,11 @@ function LiveBoardDemo() {
             <div style={{ padding:"14px 20px", borderBottom:"1px solid rgba(201,168,76,0.1)", display:"flex", alignItems:"center", justifyContent:"space-between", background:"#04060c" }}>
               <div style={{ display:"flex", alignItems:"center", gap:8 }}>
                 <div style={{ width:6, height:6, borderRadius:"50%", background:"#00d68f", boxShadow:"0 0 6px #00d68f", animation:"pulse 2s infinite" }}/>
-                <span style={{ fontSize:10, color:"#00d68f", fontFamily:"'JetBrains Mono',monospace", letterSpacing:2 }}>LIVE FEED</span>
+                <span style={{ fontSize:11, color:"#00d68f", fontFamily:"'JetBrains Mono',monospace", letterSpacing:2 }}>LIVE FEED</span>
               </div>
               <div style={{ display:"flex", gap:16 }}>
                 {[["APPROVED","#00d68f"],["ESCALATE","#c9a84c"],["BLOCKED","#ff4d6a"]].map(([v,c])=>(
-                  <span key={v} style={{ fontSize:9, color:c, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>
+                  <span key={v} style={{ fontSize:11, color:c, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>
                     {audits.filter(a=>a.verdict===v).length} {v}
                   </span>
                 ))}
@@ -247,7 +247,7 @@ function LiveBoardDemo() {
             {/* Feed */}
             <div style={{ padding:"16px 20px", minHeight:300, display:"flex", flexDirection:"column", gap:8 }}>
               {audits.length === 0 ? (
-                <div style={{ textAlign:"center", padding:"60px 0", color:"#3d5070", fontSize:11, fontFamily:"'JetBrains Mono',monospace" }}>
+                <div style={{ textAlign:"center", padding:"60px 0", color:"#7b8bae", fontSize:11, fontFamily:"'JetBrains Mono',monospace" }}>
                   Monitoring Prometheus — Procurement Specialist…
                 </div>
               ) : audits.map((audit, idx) => {
@@ -261,34 +261,34 @@ function LiveBoardDemo() {
                       onMouseLeave={e=>{ if(!isOpen) e.currentTarget.style.borderColor="#151f30"; }}>
                       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:4 }}>
                         <div style={{ display:"flex", alignItems:"center", gap:10 }}>
-                          <span style={{ fontSize:9, fontWeight:700, color:col, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>{audit.verdict}</span>
+                          <span style={{ fontSize:11, fontWeight:700, color:col, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>{audit.verdict}</span>
                           <span style={{ fontSize:12, color:"#dde4f0" }}>
                             {audit.action}
                             {audit.amount>0 && <span style={{ color:"#7a90b8" }}> · ${audit.amount.toLocaleString()}</span>}
                           </span>
                         </div>
                         <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-                          <span style={{ fontSize:10, color:"#3d5070", fontFamily:"'JetBrains Mono',monospace" }}>{audit.time}</span>
-                          <span style={{ fontSize:10, color:"#3d5070", transition:"transform 0.15s", transform:isOpen?"rotate(180deg)":"none" }}>▾</span>
+                          <span style={{ fontSize:11, color:"#7b8bae", fontFamily:"'JetBrains Mono',monospace" }}>{audit.time}</span>
+                          <span style={{ fontSize:11, color:"#7b8bae", transition:"transform 0.15s", transform:isOpen?"rotate(180deg)":"none" }}>▾</span>
                         </div>
                       </div>
-                      <div style={{ fontSize:11, color:audit.verdict==="BLOCKED"?"#ff4d6a":audit.verdict==="ESCALATE"?"#c9a84c":"#3d5070", fontFamily:"'JetBrains Mono',monospace" }}>
+                      <div style={{ fontSize:11, color:audit.verdict==="BLOCKED"?"#ff4d6a":audit.verdict==="ESCALATE"?"#c9a84c":"#7b8bae", fontFamily:"'JetBrains Mono',monospace" }}>
                         {audit.verdict==="BLOCKED"?"⊘ ":audit.verdict==="ESCALATE"?"⚠ ":""}{audit.reason}
                       </div>
                     </div>
 
                     {isOpen && (
                       <div style={{ background:"#04060c", border:`1px solid ${col}44`, borderTop:"none", borderRadius:"0 0 6px 6px", padding:"16px 18px", animation:"fadeUp 0.2s ease" }}>
-                        <div style={{ fontSize:9, color:col, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:12 }}>DECISION DETAILS</div>
+                        <div style={{ fontSize:11, color:col, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:12 }}>DECISION DETAILS</div>
 
                         <div style={{ fontSize:12, color:"#dde4f0", lineHeight:1.7, marginBottom:12 }}>{audit.reason}</div>
 
                         {audit.flags.length > 0 && (
                           <div style={{ marginBottom:12 }}>
-                            <div style={{ fontSize:9, color:"#3d5070", fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:6 }}>FLAGS TRIGGERED</div>
+                            <div style={{ fontSize:11, color:"#7b8bae", fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:6 }}>FLAGS TRIGGERED</div>
                             <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
                               {audit.flags.map((f,i)=>(
-                                <span key={i} style={{ fontSize:9, padding:"2px 8px", borderRadius:3, background:"#ff4d6a11", border:"1px solid #ff4d6a33", color:"#ff4d6a", fontFamily:"'JetBrains Mono',monospace" }}>{f}</span>
+                                <span key={i} style={{ fontSize:11, padding:"2px 8px", borderRadius:3, background:"#ff4d6a11", border:"1px solid #ff4d6a33", color:"#ff4d6a", fontFamily:"'JetBrains Mono',monospace" }}>{f}</span>
                               ))}
                             </div>
                           </div>
@@ -301,7 +301,7 @@ function LiveBoardDemo() {
                             ["DOMAIN", audit.domain],
                           ].filter(Boolean).map(([l,v])=>(
                             <div key={l} style={{ background:"#080c14", borderRadius:4, padding:"8px 10px" }}>
-                              <div style={{ fontSize:8, color:"#3d5070", fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:3 }}>{l}</div>
+                              <div style={{ fontSize:11, color:"#7b8bae", fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:3 }}>{l}</div>
                               <div style={{ fontSize:11, color:"#dde4f0", fontFamily:"'JetBrains Mono',monospace", wordBreak:"break-all" }}>{v}</div>
                             </div>
                           ))}
@@ -315,8 +315,8 @@ function LiveBoardDemo() {
 
             {/* Footer */}
             <div style={{ padding:"12px 20px", borderTop:"1px solid rgba(201,168,76,0.08)", display:"flex", justifyContent:"space-between", alignItems:"center" }}>
-              <span style={{ fontSize:10, color:"#3d5070", fontFamily:"'JetBrains Mono',monospace" }}>Sample data · Prometheus · Procurement Specialist</span>
-              <button onClick={() => { sessionStorage.setItem("aivil_demo", "true"); window.goToApp && window.goToApp(); }} style={{ background:"#c9a84c", border:"none", borderRadius:4, color:"#05080f", padding:"6px 14px", cursor:"pointer", fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700 }}>
+              <span style={{ fontSize:11, color:"#7b8bae", fontFamily:"'JetBrains Mono',monospace" }}>Sample data · Prometheus · Procurement Specialist</span>
+              <button onClick={() => { sessionStorage.setItem("aivil_demo", "true"); window.goToApp && window.goToApp(); }} style={{ background:"#c9a84c", border:"none", borderRadius:4, color:"#05080f", padding:"6px 14px", cursor:"pointer", fontSize:11, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700 }}>
                 ▶ SEE LIVE DASHBOARD →
               </button>
             </div>
@@ -405,7 +405,7 @@ export default function Landing() {
           ].map(({ icon, text }) => (
             <div key={text} style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <span style={{ color: "#ff4d6a", fontSize: 12 }}>{icon}</span>
-              <span style={{ fontSize: 12, color: "#3d5070", fontFamily: "'JetBrains Mono',monospace" }}>{text}</span>
+              <span style={{ fontSize: 12, color: "#7b8bae", fontFamily: "'JetBrains Mono',monospace" }}>{text}</span>
             </div>
           ))}
         </div>
@@ -427,10 +427,10 @@ export default function Landing() {
         <div style={{ display: "flex", gap: 64, animation: "marquee 20s linear infinite", whiteSpace: "nowrap", width: "max-content" }}>
           {[...Array(8)].map((_, i) => (
             <div key={i} style={{ display: "flex", alignItems: "center", gap: 40 }}>
-              <span style={{ fontSize: 10, color: "#c9a84c", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 3 }}>✦ AGENT REGISTRY</span>
-              <span style={{ fontSize: 10, color: "#3a4a6a", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 2 }}>OPEN SOURCE · MIT</span>
-              <span style={{ fontSize: 10, color: "#c9a84c", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 3 }}>✦ BUILT FOR HUMANITY</span>
-              <span style={{ fontSize: 10, color: "#3a4a6a", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 2 }}>npm install aivil</span>
+              <span style={{ fontSize: 11, color: "#c9a84c", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 3 }}>✦ AGENT REGISTRY</span>
+              <span style={{ fontSize: 11, color: "#7b8bae", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 2 }}>OPEN SOURCE · MIT</span>
+              <span style={{ fontSize: 11, color: "#c9a84c", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 3 }}>✦ BUILT FOR HUMANITY</span>
+              <span style={{ fontSize: 11, color: "#7b8bae", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 2 }}>npm install aivil</span>
             </div>
           ))}
         </div>
@@ -439,7 +439,7 @@ export default function Landing() {
       {/* THE PROBLEM */}
       <section style={{ padding: "120px 48px", maxWidth: 1100, margin: "0 auto" }}>
         <Reveal>
-          <div style={{ fontSize: 10, color: "#c9a84c", letterSpacing: 4, fontFamily: "'JetBrains Mono',monospace", marginBottom: 16 }}>THE PROBLEM</div>
+          <div style={{ fontSize: 11, color: "#c9a84c", letterSpacing: 4, fontFamily: "'JetBrains Mono',monospace", marginBottom: 16 }}>THE PROBLEM</div>
           <h2 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: "clamp(36px,5vw,64px)", fontWeight: 300, lineHeight: 1.2, marginBottom: 20, maxWidth: 700 }}>
             Millions of agents.<br />
             <span style={{ fontStyle: "italic", color: "#c9a84c" }}>Little visibility.</span>
@@ -456,7 +456,7 @@ export default function Landing() {
                 onMouseLeave={e => e.currentTarget.style.borderColor = "#0d1525"}>
                 <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 40, color: "#c9a84c22", marginBottom: 16, fontWeight: 300 }}>{p.icon}</div>
                 <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 22, color: "#e2e8f0", marginBottom: 10 }}>{p.title}</div>
-                <div style={{ fontSize: 14, color: "#4a5a7a", lineHeight: 1.7, fontWeight: 300 }}>{p.desc}</div>
+                <div style={{ fontSize: 14, color: "#7b8bae", lineHeight: 1.7, fontWeight: 300 }}>{p.desc}</div>
               </div>
             </Reveal>
           ))}
@@ -466,7 +466,7 @@ export default function Landing() {
       {/* THE SOLUTION */}
       <section style={{ padding: "120px 48px", maxWidth: 1100, margin: "0 auto" }}>
         <Reveal>
-          <div style={{ fontSize: 10, color: "#c9a84c", letterSpacing: 4, fontFamily: "'JetBrains Mono',monospace", marginBottom: 16 }}>THE SOLUTION</div>
+          <div style={{ fontSize: 11, color: "#c9a84c", letterSpacing: 4, fontFamily: "'JetBrains Mono',monospace", marginBottom: 16 }}>THE SOLUTION</div>
           <h2 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: "clamp(36px,5vw,64px)", fontWeight: 300, lineHeight: 1.2, marginBottom: 20 }}>
             A decision record<br />
             <span style={{ fontStyle: "italic", color: "#c9a84c" }}>for your agents.</span>
@@ -484,7 +484,7 @@ export default function Landing() {
                 <span style={{ fontSize: 22, color: "#c9a84c", flexShrink: 0, marginTop: 2 }}>{f.icon}</span>
                 <div>
                   <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 20, color: "#e2e8f0", marginBottom: 6 }}>{f.label}</div>
-                  <div style={{ fontSize: 13, color: "#4a5a7a", lineHeight: 1.7, fontWeight: 300 }}>{f.desc}</div>
+                  <div style={{ fontSize: 13, color: "#7b8bae", lineHeight: 1.7, fontWeight: 300 }}>{f.desc}</div>
                 </div>
               </div>
             </Reveal>
@@ -496,7 +496,7 @@ export default function Landing() {
       <section style={{ padding: "80px 48px", background: "#030508" }}>
         <div style={{ maxWidth: 900, margin: "0 auto" }}>
           <Reveal>
-            <div style={{ fontSize: 10, color: "#c9a84c", letterSpacing: 4, fontFamily: "'JetBrains Mono',monospace", marginBottom: 16 }}>GET STARTED</div>
+            <div style={{ fontSize: 11, color: "#c9a84c", letterSpacing: 4, fontFamily: "'JetBrains Mono',monospace", marginBottom: 16 }}>GET STARTED</div>
             <h2 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: "clamp(32px,4vw,56px)", fontWeight: 300, marginBottom: 40 }}>
               Three lines of code.<br />
               <span style={{ fontStyle: "italic", color: "#c9a84c" }}>Your agent is registered.</span>
@@ -510,7 +510,7 @@ export default function Landing() {
                   <div style={{ width: 10, height: 10, borderRadius: "50%", background: "#c9a84c22", border: "1px solid #c9a84c44" }} />
                   <div style={{ width: 10, height: 10, borderRadius: "50%", background: "#00d68f22", border: "1px solid #00d68f44" }} />
                 </div>
-                <span style={{ fontSize: 11, color: "#3a4a6a", fontFamily: "'JetBrains Mono',monospace" }}>agent.js</span>
+                <span style={{ fontSize: 11, color: "#7b8bae", fontFamily: "'JetBrains Mono',monospace" }}>agent.js</span>
                 <button onClick={() => copy(CODE, setCodeCopied)} style={{ background: "transparent", border: "none", color: codeCopied ? "#00d68f" : "#3a4a6a", fontSize: 11, cursor: "pointer", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1 }}>
                   {codeCopied ? "✓ COPIED" : "COPY"}
                 </button>
@@ -521,7 +521,7 @@ export default function Landing() {
                     .replace(/(const|await|require)/g, '<k>$1</k>')
                     .replace(/('[^']*'|"[^"]*")/g, '<s>$1</s>')
                     .replace(/(\/\/.*)/g, '<c>$1</c>');
-                  return <div key={i} dangerouslySetInnerHTML={{ __html: colored.replace(/<k>/g, '<span style="color:#c792ea">').replace(/<\/k>/g, '</span>').replace(/<s>/g, '<span style="color:#c3e88d">').replace(/<\/s>/g, '</span>').replace(/<c>/g, '<span style="color:#3a5a4a">').replace(/<\/c>/g, '</span>') }} />;
+                  return <div key={i} dangerouslySetInnerHTML={{ __html: colored.replace(/<k>/g, '<span style="color:#c792ea">').replace(/<\/k>/g, '</span>').replace(/<s>/g, '<span style="color:#c3e88d">').replace(/<\/s>/g, '</span>').replace(/<c>/g, '<span style="color:#6f9a7f">').replace(/<\/c>/g, '</span>') }} />;
                 })}
               </pre>
             </div>
@@ -552,11 +552,11 @@ export default function Landing() {
       <section style={{ padding: "120px 48px", textAlign: "center" }}>
         <div style={{ maxWidth: 800, margin: "0 auto" }}>
           <Reveal>
-            <div style={{ fontSize: 10, color: "#c9a84c", letterSpacing: 4, fontFamily: "'JetBrains Mono',monospace", marginBottom: 24 }}>THE MISSION</div>
+            <div style={{ fontSize: 11, color: "#c9a84c", letterSpacing: 4, fontFamily: "'JetBrains Mono',monospace", marginBottom: 24 }}>THE MISSION</div>
             <h2 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: "clamp(32px,5vw,64px)", fontWeight: 300, fontStyle: "italic", lineHeight: 1.3, marginBottom: 32, color: "#e2e8f0" }}>
               "Every intelligence deserves an identity. Every action deserves a record."
             </h2>
-            <p style={{ fontSize: 16, color: "#4a5a7a", lineHeight: 1.9, marginBottom: 48, fontWeight: 300 }}>
+            <p style={{ fontSize: 16, color: "#7b8bae", lineHeight: 1.9, marginBottom: 48, fontWeight: 300 }}>
               We are building the civil registry for the second population on earth. Open source under the MIT license. Because the trust layer for AI should belong to everyone.
             </p>
             <div style={{ display: "flex", gap: 16, justifyContent: "center", flexWrap: "wrap" }}>
@@ -581,9 +581,9 @@ export default function Landing() {
       <footer style={{ borderTop: "1px solid #0d1525", padding: "40px 48px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16 }}>
         <div>
           <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 20, color: "#c9a84c", letterSpacing: 3, marginBottom: 4 }}>AIVIL</div>
-          <div style={{ fontSize: 11, color: "#2a3a5a", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1 }}>© 2026 · MIT License · Open source</div>
+          <div style={{ fontSize: 11, color: "#5d6d90", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1 }}>© 2026 · MIT License · Open source</div>
         </div>
-        <div style={{ fontSize: 12, color: "#2a3a5a", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1, textAlign: "right" }}>
+        <div style={{ fontSize: 12, color: "#5d6d90", fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1, textAlign: "right" }}>
           Registered agents. Recorded decisions.
         </div>
         <InfoLinks />
