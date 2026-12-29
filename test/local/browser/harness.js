@@ -12,6 +12,7 @@ const SITE = "https://aivildev.com";
 const API = "https://api.aivildev.com";
 const BUILD = path.join(ROOT, "build");
 const SHOTS = process.env.AIVIL_SHOTS || path.join(os.tmpdir(), "aivil-browser-shots");
+const HOSTING = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
 const TYPES = { ".html": "text/html", ".js": "application/javascript", ".css": "text/css", ".json": "application/json",
   ".txt": "text/plain", ".xml": "application/xml", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon" };
 
@@ -27,10 +28,16 @@ async function open({ env, viewport = { width: 1280, height: 900 } } = {}) {
     const request = route.request();
     const url = new URL(request.url());
     if (url.origin === SITE) {
-      // As vercel.json does: a real file if there is one, otherwise the app.
+      // As vercel.json does: a real file, else one of the app's addresses, else 404.html.
       let file = path.join(BUILD, decodeURIComponent(url.pathname));
-      if (!file.startsWith(BUILD) || !fs.existsSync(file) || !fs.statSync(file).isFile()) file = path.join(BUILD, "index.html");
-      return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: fs.readFileSync(file) });
+      let status = 200;
+      if (url.pathname === "/") file = path.join(BUILD, "index.html");
+      if (!file.startsWith(BUILD) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+        const app = HOSTING.rewrites.some((r) => new RegExp(`^${r.source}$`).test(url.pathname));
+        file = path.join(BUILD, app ? "index.html" : "404.html");
+        if (!app) status = 404;
+      }
+      return route.fulfill({ status, contentType: TYPES[path.extname(file)] || "application/octet-stream", body: fs.readFileSync(file) });
     }
     if (url.origin === API) {
       const override = overrides.find(([m, re]) => (m === "*" || m === request.method()) && re.test(url.pathname));
