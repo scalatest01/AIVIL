@@ -6,7 +6,11 @@
   },
   "rewrites": [
     {
-      "source": "/(app|signup|docs|pricing|reset-password|beta|limitations|privacy|terms)/?",
+      "source": "/(app|signup|docs|pricing|reset-password|beta|limitations|privacy|terms)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/(app|signup|docs|pricing|reset-password|beta|limitations|privacy|terms)/",
       "destination": "/index.html"
     },
     {
