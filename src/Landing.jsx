@@ -181,9 +181,6 @@ function VerifySearch() {
         </button>
       </div>
       {error && <div style={{ fontSize: 11, color: "#ff4d6a", fontFamily: "'JetBrains Mono',monospace", marginTop: 8 }}>{error}</div>}
-      <div style={{ fontSize: 11, color: "#3d5070", fontFamily: "'JetBrains Mono',monospace", marginTop: 12 }}>
-        Try: AGT-IEL8CMEM
-      </div>
     </div>
   );
 }
@@ -318,7 +315,7 @@ function LiveBoardDemo() {
 
             {/* Footer */}
             <div style={{ padding:"12px 20px", borderTop:"1px solid rgba(201,168,76,0.08)", display:"flex", justifyContent:"space-between", alignItems:"center" }}>
-              <span style={{ fontSize:10, color:"#3d5070", fontFamily:"'JetBrains Mono',monospace" }}>Prometheus · Procurement Specialist · AGT-IEL8CMEM</span>
+              <span style={{ fontSize:10, color:"#3d5070", fontFamily:"'JetBrains Mono',monospace" }}>Sample data · Prometheus · Procurement Specialist</span>
               <button onClick={() => { sessionStorage.setItem("aivil_demo", "true"); window.goToApp && window.goToApp(); }} style={{ background:"#c9a84c", border:"none", borderRadius:4, color:"#05080f", padding:"6px 14px", cursor:"pointer", fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700 }}>
                 ▶ SEE LIVE DASHBOARD →
               </button>
