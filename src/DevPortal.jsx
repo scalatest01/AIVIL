@@ -153,7 +153,7 @@ export default function DevPortal() {
           <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: 32 }}>
             <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 24, color: C.text, marginBottom: 4 }}>Create account</div>
             <div style={{ fontSize: 11, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", marginBottom: 28 }}>We will email you a link to set your password</div>
-            {inp("name", "YOUR NAME", "text", "Himanshu")}
+            {inp("name", "YOUR NAME", "text", "Your name")}
             {inp("company", "COMPANY (OPTIONAL)", "text", "Acme Corp")}
             {inp("email", "EMAIL", "email", "you@company.com")}
             <ErrorBox/>

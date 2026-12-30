@@ -62,7 +62,7 @@ module.exports = [
   withApp("portal: a slow sign-up shows progress and Enter cannot submit it twice", async (h) => {
     await h.goto("/signup");
     await h.page.getByText("Create one").click();
-    await h.page.getByPlaceholder("Himanshu").fill("Test");
+    await h.page.getByPlaceholder("Your name").fill("Test");
     await h.page.getByPlaceholder("you@company.com").fill("slow@example.test");
     const posts = sent(h, "POST", /auth\/register/);
     slow(h, "POST", /auth\/register/);

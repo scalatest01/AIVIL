@@ -50,7 +50,7 @@ module.exports = [
     // Works whether the link opens the sign-in form or the sign-up form.
     await h.page.getByPlaceholder("you@company.com").waitFor();
     if (await h.page.getByText("Create one").count()) await h.page.getByText("Create one").click();
-    await h.page.getByPlaceholder("Himanshu").fill("New Developer");
+    await h.page.getByPlaceholder("Your name").fill("New Developer");
     await h.page.getByPlaceholder("you@company.com").fill(EMAIL);
     await h.page.getByPlaceholder("you@company.com").press("Enter");
     await see(h, "Check your email");
@@ -106,7 +106,7 @@ module.exports = [
     assert.equal(sent(h, "/auth/register").length, 0);
 
     // An existing address gets the same answer as a new one.
-    await h.page.getByPlaceholder("Himanshu").fill("Someone");
+    await h.page.getByPlaceholder("Your name").fill("Someone");
     await h.page.getByPlaceholder("you@company.com").fill(EMAIL);
     await button(h, "CREATE ACCOUNT →").click();
     await see(h, "Check your email");
@@ -116,7 +116,7 @@ module.exports = [
     let limited;
     for (let i = 0; i < 5 && !limited; i++) {
       await openSignUp(h);
-      await h.page.getByPlaceholder("Himanshu").fill("Someone");
+      await h.page.getByPlaceholder("Your name").fill("Someone");
       await h.page.getByPlaceholder("you@company.com").fill(`more${i}@example.test`);
       await button(h, "CREATE ACCOUNT →").click();
       await h.page.getByText(/Check your email|Too many registrations/).waitFor();
@@ -134,7 +134,7 @@ module.exports = [
       await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": SITE }, body: '{"success":true}' });
     });
     await openSignUp(h);
-    await h.page.getByPlaceholder("Himanshu").fill("Someone");
+    await h.page.getByPlaceholder("Your name").fill("Someone");
     await h.page.getByPlaceholder("you@company.com").fill(EMAIL);
     await h.page.getByPlaceholder("you@company.com").press("Enter");
     await see(h, "CREATING ACCOUNT…");
@@ -145,7 +145,7 @@ module.exports = [
 
   withApp("sign-up: an address that is not an email is refused in the page", async (h) => {
     await openSignUp(h);
-    await h.page.getByPlaceholder("Himanshu").fill("Someone");
+    await h.page.getByPlaceholder("Your name").fill("Someone");
     await h.page.getByPlaceholder("you@company.com").fill("not-an-email");
     await button(h, "CREATE ACCOUNT →").click();
     await h.page.getByText(/Check your email|valid email/i).first().waitFor();
