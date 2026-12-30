@@ -192,8 +192,8 @@ const { agent } = await aivil.createAgent({
   }
 })
 
-console.log(agent.id)    // AGT-A3F8C2E1
-console.log(agent.did)   // did:aivil:AGT-A3F8C2E1`}</Code>
+console.log(agent.id)    // AGT-XXXXXXXX
+console.log(agent.did)   // did:aivil:AGT-XXXXXXXX`}</Code>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>4. Audit every action</h3>
             <Code>{`// Before your agent does anything — audit it
@@ -520,13 +520,13 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
             <Code>{`const agents = await aivil.listAgents()`}</Code>
 
             <h3 style={{ fontSize:18, color:C.text, marginBottom:16, marginTop:32, fontFamily:"'Playfair Display',serif", fontWeight:400 }}>Get Agent</h3>
-            <Code>{`const agent = await aivil.getAgent("AGT-A3F8C2E1")`}</Code>
+            <Code>{`const agent = await aivil.getAgent("AGT-XXXXXXXX")`}</Code>
 
             <h3 style={{ fontSize:18, color:C.text, marginBottom:16, marginTop:32, fontFamily:"'Playfair Display',serif", fontWeight:400 }}>Suspend Agent</h3>
-            <Code>{`await aivil.suspend("AGT-A3F8C2E1", "Suspicious behavior detected")`}</Code>
+            <Code>{`await aivil.suspend("AGT-XXXXXXXX", "Suspicious behavior detected")`}</Code>
 
             <h3 style={{ fontSize:18, color:C.text, marginBottom:16, marginTop:32, fontFamily:"'Playfair Display',serif", fontWeight:400 }}>Retire Agent</h3>
-            <Code>{`await aivil.retire("AGT-A3F8C2E1", "Project completed")
+            <Code>{`await aivil.retire("AGT-XXXXXXXX", "Project completed")
 // History is kept`}</Code>
           </Section>
 
@@ -551,8 +551,8 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
   status: "APPROVED",
   reason: "All policy checks passed.",
   flags: [],
-  agent_id: "AGT-A3F8C2E1",
-  agent_registry: "https://aivildev.com/agent/AGT-A3F8C2E1",
+  agent_id: "AGT-XXXXXXXX",
+  agent_registry: "https://aivildev.com/agent/AGT-XXXXXXXX",
   timestamp: "2026-05-20T...",
   signature: "b6ab9d22...",
   audit_id: "b2669b85-..."
@@ -588,7 +588,7 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
 })`}</Code>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Get Audit Log</h3>
-            <Code>{`const logs = await aivil.getAuditLog("AGT-A3F8C2E1", 50)`}</Code>
+            <Code>{`const logs = await aivil.getAuditLog("AGT-XXXXXXXX", 50)`}</Code>
           </Section>
 
           {/* Sharing */}
@@ -606,7 +606,7 @@ const aivil = new AIVIL({ apiKey: "aivil_your_key_here" })`}</Code>
 
             <Code>{`const verdict = await aivil.audit(agent.id, action)
 console.log(verdict.agent_registry)
-// https://aivildev.com/agent/AGT-A3F8C2E1`}</Code>
+// https://aivildev.com/agent/AGT-XXXXXXXX`}</Code>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Include in agent emails</h3>
             <Code>{`const emailSignature = \`
@@ -659,7 +659,7 @@ console.log(verdict.agent_registry)
             </div>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Update Policy</h3>
-            <Code>{`await aivil.updatePolicy("AGT-A3F8C2E1", {
+            <Code>{`await aivil.updatePolicy("AGT-XXXXXXXX", {
   spending_limit: 200,
   allowed_topics: ["vendors", "pricing", "procurement", "saas"],
 }, "Increased limit for Q4 purchasing")`}</Code>
@@ -838,7 +838,7 @@ curl -X POST https://api.aivildev.com/agents/AGT-ID/audit \\
   }'
 
 # Look up any agent (no auth needed)
-curl https://api.aivildev.com/verify/AGT-A3F8C2E1
+curl https://api.aivildev.com/verify/AGT-XXXXXXXX
 
 # Test MCP server
 curl https://mcp.aivildev.com`}</Code>

@@ -69,12 +69,12 @@ const verdict = await aivil.audit(agent.id, {
 })
 
 console.log(verdict.status)         // APPROVED
-console.log(verdict.agent_registry) // https://aivildev.com/agent/AGT-A3F8C2E1`;
+console.log(verdict.agent_registry) // https://aivildev.com/agent/AGT-XXXXXXXX`;
 
 const TERMINAL_STEPS = [
   { delay: 500,  type: "cmd",     text: "const aivil = new AIVIL({ apiKey: 'aivil_...' })" },
   { delay: 1200, type: "cmd",     text: "await aivil.createAgent({ name: 'Prometheus', role: 'Procurement' })" },
-  { delay: 2000, type: "success", text: "✓ AGT-A3F8C2E1 registered — did:aivil:AGT-A3F8C2E1" },
+  { delay: 2000, type: "success", text: "✓ AGT-XXXXXXXX registered — did:aivil:AGT-XXXXXXXX" },
   { delay: 2800, type: "cmd",     text: "await aivil.audit(agent.id, { type: 'purchase', amount: 30, domain: 'openai.com', description: 'Buy API credits' })" },
   { delay: 3800, type: "approved",text: "✓ APPROVED — All policy checks passed" },
   { delay: 4600, type: "cmd",     text: "await aivil.audit(agent.id, { type: 'purchase', amount: 30, domain: 'casino.gambling', description: 'Buy casino credits' })" },
@@ -173,7 +173,7 @@ function VerifySearch() {
           value={input}
           onChange={e => { setInput(e.target.value); setError(""); }}
           onKeyDown={e => e.key === "Enter" && handleVerify()}
-          placeholder="AGT-A3F8C2E1"
+          placeholder="AGT-XXXXXXXX"
           style={{ background: "#080c14", border: "1px solid rgba(201,168,76,0.3)", borderRadius: 4, color: "#dde4f0", padding: "12px 16px", fontSize: 13, fontFamily: "'JetBrains Mono',monospace", width: 260, outline: "none" }}
         />
         <button onClick={handleVerify} style={{ background: "#c9a84c", border: "none", borderRadius: 4, color: "#05080f", padding: "12px 24px", fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, cursor: "pointer" }}>
