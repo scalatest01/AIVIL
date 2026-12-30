@@ -244,8 +244,13 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
               <option>Delaware_USA</option><option>California_USA</option><option>EU_GDPR</option><option>UK_GDPR</option><option>Singapore</option>
             </select>
           </div>
+          {error && <div role="alert" style={{ fontSize:11, color:C.red, fontFamily:"'JetBrains Mono',monospace", marginBottom:10 }}>{error}</div>}
           <div style={{ display:"flex", gap:10 }}>
-            <button onClick={()=>form.name&&form.role&&form.owner&&setStep(2)} style={{ flex:1, background:C.gold, border:"none", borderRadius:4, color:C.bg, padding:"10px", cursor:"pointer", fontSize:11, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700 }}>NEXT →</button>
+            <button onClick={()=>{
+              const missing = [["name","Agent name"],["role","Agent role"],["owner","Owner / company"]].filter(([k])=>!form[k].trim()).map(([,label])=>label);
+              if(missing.length) { setError("Fill in: " + missing.join(", ")); return; }
+              setError(""); setStep(2);
+            }} style={{ flex:1, background:C.gold, border:"none", borderRadius:4, color:C.bg, padding:"10px", cursor:"pointer", fontSize:11, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700 }}>NEXT →</button>
             <button onClick={onCancel} style={{ background:"transparent", border:`1px solid ${C.border}`, borderRadius:4, color:C.textDim, padding:"10px 16px", cursor:"pointer", fontSize:11, fontFamily:"'JetBrains Mono',monospace" }}>CANCEL</button>
           </div>
         </div>
