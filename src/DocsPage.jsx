@@ -239,22 +239,12 @@ if (verdict.status === "BLOCKED") {
             <Code lang="text">https://mcp.aivildev.com/mcp</Code>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Add to Claude Desktop</h3>
-            <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginBottom:12 }}>
-              Open your Claude Desktop config file and add the AIVIL MCP server:
-            </p>
-            <Code lang="json">{`{
-  "mcpServers": {
-    "aivil": {
-      "url": "https://mcp.aivildev.com/mcp"
-    }
-  }
-}`}</Code>
-            <p style={{ fontSize:12, color:C.textDim, marginBottom:24, fontFamily:"'JetBrains Mono',monospace" }}>
-              Config file location: ~/Library/Application Support/Claude/claude_desktop_config.json (Mac) · %APPDATA%\Claude\claude_desktop_config.json (Windows)
+            <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginBottom:24 }}>
+              In Claude, open Settings, then Connectors (in some versions it is under Customize), choose Add custom connector and paste the endpoint above. It needs no sign-in. A <code>url</code> entry in claude_desktop_config.json does not work: that file is for servers that run on your own computer.
             </p>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>Add to Claude Code</h3>
-            <Code lang="bash">claude mcp add aivil https://mcp.aivildev.com/mcp</Code>
+            <Code lang="bash">claude mcp add --transport http aivil https://mcp.aivildev.com/mcp</Code>
 
             <h3 style={{ fontSize:16, color:C.text, marginBottom:12, marginTop:24, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>How It Works</h3>
             <p style={{ fontSize:13, color:C.textMid, lineHeight:1.8, marginBottom:16 }}>
