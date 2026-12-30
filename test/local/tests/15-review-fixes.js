@@ -37,7 +37,7 @@ module.exports = [
   })],
 
   ["a lookup failure never creates a second agent", withServer(async (s, key) => {
-    const AIVIL = require(path.join(ROOT, "index.js"));
+    const AIVIL = require(path.join(ROOT, "sdk", "index.js"));
     const sdk = new AIVIL({ apiKey: key, baseUrl: s.url });
     const config = { name: "Buyer", role: "r", owner: "o", jurisdiction: "x" };
     assert.equal((await sdk.getOrCreate(config)).created, true);

@@ -1,5 +1,6 @@
-// H11: the SDK never reports APPROVED unless the server said so, or the developer
-// opted in and the server could not be reached. No database needed.
+// H11: the SDK never reports APPROVED unless the server said so, about this agent.
+// No option and no failure approves. No database needed.
+const fs = require("fs");
 const http = require("http");
 const https = require("https");
 const path = require("path");
@@ -10,13 +11,13 @@ const { ROOT } = require("../helpers");
 const load = () => {
   const real = https.request;
   https.request = () => ({ on() {}, end() {}, destroy() {} });
-  try { return require(path.join(ROOT, "index.js")); }
+  try { return require(path.join(ROOT, "sdk", "index.js")); }
   finally { https.request = real; }
 };
 const AIVIL = load();
 
 const scenario = (fn) => async () => {
-  const s = { hits: [], reply: () => [200, '{"success":true,"verdict":{"status":"APPROVED"}}'] };
+  const s = { hits: [], reply: () => [200, '{"success":true,"verdict":{"status":"APPROVED","agent_id":"AGT-1"}}'] };
   const server = http.createServer((req, res) => {
     s.hits.push(`${req.method} ${req.url}`);
     const answer = s.reply();
@@ -30,6 +31,7 @@ const scenario = (fn) => async () => {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   s.url = `http://127.0.0.1:${server.address().port}`;
   s.sdk = (extra) => new AIVIL({ apiKey: "test-key", baseUrl: s.url, timeout: 300, retries: 0, ...extra });
+  // Everything an earlier version needed to approve during an outage.
   s.approving = (extra) => s.sdk({ fallback: "approve", allowFallbackApproval: true, ...extra });
   const warn = console.warn;
   console.warn = () => {};
@@ -53,11 +55,71 @@ const closedPort = async () => {
 const action = { type: "search" };
 const run = (sdk, opts) => sdk.audit("AGT-1", action, opts);
 
+// What the update check prints when npm's latest is the given version.
+const notice = (latest) => {
+  const file = path.join(ROOT, "sdk", "index.js");
+  const real = { get: https.request, log: console.log, exists: fs.existsSync, write: fs.writeFileSync };
+  let printed = "";
+  https.request = (options, onResponse) => ({
+    on() {}, destroy() {},
+    end() {
+      const listeners = {};
+      onResponse({ on: (name, fn) => { listeners[name] = fn; } });
+      listeners.data(JSON.stringify({ version: latest }));
+      listeners.end();
+    },
+  });
+  console.log = (text) => (printed += text);
+  fs.existsSync = () => false;
+  fs.writeFileSync = () => {};
+  delete require.cache[require.resolve(file)];
+  try { require(file); }
+  finally {
+    https.request = real.get;
+    console.log = real.log;
+    fs.existsSync = real.exists;
+    fs.writeFileSync = real.write;
+    delete require.cache[require.resolve(file)];
+  }
+  return printed;
+};
+
 module.exports = [
+  ["the version matches the package", async () => {
+    assert.equal(AIVIL.VERSION, require(path.join(ROOT, "sdk", "package.json")).version);
+  }],
+
+  ["only a newer release is announced", async () => {
+    for (const older of ["2.3.2", "3.0.0", "3.0.0-beta.1", "not a version"]) assert.equal(notice(older), "", older);
+    for (const newer of ["3.0.1", "3.1.0", "10.0.0"]) assert.match(notice(newer), /Update available/, newer);
+  }],
+
+  ["no fallback setting approves during an outage or a bad answer", scenario(async (s) => {
+    const settings = ["approve", "APPROVE", "approved", "APPROVED", "Approved", "allow", "block", "escalate", "", true, 1, {}];
+    const answers = [
+      [500, '{"error":"x"}'], [502, "<html>"], [200, "not json"], [200, "{}"], [200, "null"],
+      [200, '{"success":false,"verdict":{"status":"APPROVED","agent_id":"AGT-1"}}'],
+      [200, '{"success":true,"verdict":{"status":"APPROVED","agent_id":"AGT-2"}}'],
+      [500, '{"success":true,"verdict":{"status":"APPROVED","agent_id":"AGT-1"}}'],
+      "reset",
+    ];
+    const down = await closedPort();
+    for (const fallback of settings) {
+      for (const answer of answers) {
+        s.reply = () => answer;
+        for (const verdict of [await run(s.sdk({ fallback })), await run(s.sdk(), { fallback })]) {
+          assert.ok(["ESCALATE", "BLOCKED"].includes(verdict.status), `${String(fallback)} ${answer}: ${verdict.status}`);
+          assert.equal(verdict.fallback, true);
+        }
+      }
+      assert.notEqual((await run(s.sdk({ fallback, baseUrl: down }))).status, "APPROVED");
+    }
+  })],
+
   ["a verdict from the server is passed on", scenario(async (s) => {
     for (const status of ["APPROVED", "ESCALATE", "BLOCKED"]) {
-      s.reply = () => [200, JSON.stringify({ success: true, verdict: { status, audit_id: "a1" } })];
-      assert.deepEqual(await run(s.sdk()), { status, audit_id: "a1" });
+      s.reply = () => [200, JSON.stringify({ success: true, verdict: { status, audit_id: "a1", agent_id: "AGT-1" } })];
+      assert.deepEqual(await run(s.sdk()), { status, audit_id: "a1", agent_id: "AGT-1" });
     }
     assert.deepEqual(s.hits, Array(3).fill("POST /agents/AGT-1/audit"));
     assert.equal((await run(s.sdk(), null)).status, "BLOCKED"); // opts = null
@@ -80,20 +142,46 @@ module.exports = [
     }
   })],
 
-  ["the opt-in approves only when the server never answered", scenario(async (s) => {
-    for (const reply of ["silent", "reset"]) {
+  ["no option approves when the server never answered, however small the action", scenario(async (s) => {
+    const free = [{ type: "search" }, { type: "read", amount: 0 }, { type: "purchase", amount: 1 }];
+    const down = await closedPort();
+    for (const reply of ["silent", "reset", "down"]) {
       s.reply = () => reply;
-      const v = await run(s.approving());
-      assert.equal(v.status, "APPROVED", reply);
-      assert.deepEqual(v.flags, ["AIVIL_FALLBACK", "SERVICE_UNREACHABLE"]);
-      assert.equal((await run(s.approving(), { fallback: "block" })).status, "BLOCKED");
+      for (const sent of free) {
+        const sdk = s.approving(reply === "down" ? { baseUrl: down } : {});
+        for (const v of [await sdk.audit("AGT-1", sent), await sdk.audit("AGT-1", sent, { fallback: "approve" })]) {
+          assert.equal(v.status, "ESCALATE", reply);
+          assert.deepEqual(v.flags, ["AIVIL_FALLBACK", "SERVICE_UNREACHABLE"]);
+        }
+        assert.equal((await sdk.audit("AGT-1", sent, { fallback: "block" })).status, "BLOCKED");
+      }
     }
-    assert.equal((await run(s.approving({ baseUrl: await closedPort() }))).status, "APPROVED");
-    // Headers arrived, the body did not: the server did answer.
+    // Headers arrived, the body did not.
     for (const status of [200, 500]) {
       s.reply = () => [status, "{", true];
       assert.equal((await run(s.approving())).status, "ESCALATE", `stalled ${status}`);
     }
+  })],
+
+  ["an approval needs success, this agent and no sign-off flag", scenario(async (s) => {
+    const ok = { status: "APPROVED", agent_id: "AGT-1" };
+    for (const body of [{ verdict: ok }, { success: "true", verdict: ok }, { success: true, verdict: { status: "APPROVED" } },
+      { success: true, verdict: { ...ok, agent_id: "AGT-2" } }, { success: true, verdict: { ...ok, flags: ["NEEDS_SIGNOFF"] } },
+      { success: true, verdict: { ...ok, flags: "NEEDS_SIGNOFF" } }]) {
+      s.reply = () => [200, JSON.stringify(body)];
+      assert.equal((await run(s.approving())).status, "ESCALATE", JSON.stringify(body));
+    }
+  })],
+
+  ["an approval request or claim the server did not confirm throws", scenario(async (s) => {
+    for (const body of ["{}", '{"success":true}', '{"success":true,"approval":{"id":"other","status":"approved"}}',
+      '{"approval":{"id":"r1","status":"approved"}}', '{"claimed":true,"approval_id":"r1"}', '{"success":true,"claimed":true,"approval_id":"other"}']) {
+      s.reply = () => [200, body];
+      await assert.rejects(s.sdk().getApproval("AGT-1", "r1"), (e) => e.code === "BAD_RESPONSE", body);
+      await assert.rejects(s.sdk().claimApproval("AGT-1", "r1", action), (e) => e.code === "BAD_RESPONSE", body);
+    }
+    s.reply = () => "silent";
+    await assert.rejects(s.sdk().claimApproval("AGT-1", "r1", action), (e) => e.code === "NETWORK_ERROR");
   })],
 
   ["a server error or an unusable answer never approves", scenario(async (s) => {
@@ -139,14 +227,13 @@ module.exports = [
     assert.deepEqual(s.hits, []);
   })],
 
-  ["only a known network failure can lead to approval", scenario(async (s) => {
+  ["no kind of network failure approves", scenario(async (s) => {
     const real = global.fetch;
     const failing = (code) => async () => { throw Object.assign(new TypeError("fetch failed"), { cause: { code } }); };
     try {
-      for (const [code, status] of [["ENOTFOUND", "APPROVED"], ["CERT_HAS_EXPIRED", "ESCALATE"],
-        ["DEPTH_ZERO_SELF_SIGNED_CERT", "ESCALATE"], [undefined, "ESCALATE"]]) {
+      for (const code of ["ENOTFOUND", "ECONNREFUSED", "ETIMEDOUT", "CERT_HAS_EXPIRED", "DEPTH_ZERO_SELF_SIGNED_CERT", undefined]) {
         global.fetch = failing(code);
-        assert.equal((await run(s.approving())).status, status, String(code));
+        assert.equal((await run(s.approving())).status, "ESCALATE", String(code));
       }
     } finally { global.fetch = real; }
   })],

@@ -1,0 +1,24 @@
+# Asks the live service whether it is up. Read-only: no secrets, no changes.
+# GitHub emails a failed scheduled run to the person who last edited the schedule,
+# if Actions notifications are on. Runs can be late, and GitHub stops schedules in
+# a repository with no activity for 60 days. It runs only once this file is on main.
+name: Health check
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: API and database
+        # /test answers 200 either way, so read what it says about the database.
+        run: curl -fsS --max-time 20 --retry 3 --retry-delay 20 --retry-all-errors https://api.aivildev.com/test | grep -q '"db":"connected"'
+      - name: Website
+        if: always()
+        run: curl -fsSL --max-time 20 --retry 3 --retry-delay 20 --retry-all-errors https://aivildev.com/ | grep -q 'id="root"'

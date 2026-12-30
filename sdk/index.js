@@ -1,13 +1,14 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// AIVIL — AI Vital Identity Layer  v2.3.2
+// AIVIL — AI Vital Identity Layer  v3.0.0
 // npm install aivil
 // The civil registry for artificial intelligence
-// Open source forever · MIT · github.com/scalatest01/AIVIL
+// Open source · MIT · github.com/scalatest01/AIVIL
+// This is the source of the `aivil` npm package. See README.md beside this file.
 // ─────────────────────────────────────────────────────────────────────────────
 
 "use strict";
 
-const AIVIL_VERSION   = "2.3.2";
+const AIVIL_VERSION   = "3.0.0";
 const DEFAULT_API     = "https://api.aivildev.com";
 const DEFAULT_TIMEOUT = 8000;
 const MAX_RETRIES     = 2;
@@ -78,17 +79,25 @@ const fetchWithTimeout = async (url, opts, timeout) => {
 
 // ─── SAFETY HELPERS ───────────────────────────────────────────────────────────
 const VERDICTS = ["APPROVED", "ESCALATE", "BLOCKED"];
-// The types that may leave out an amount, as on the server.
-const FREE_TYPES = ["search", "web_search", "send_email", "read"];
 
 // The connection was never made, so the server cannot have acted on the request.
 const NOT_CONNECTED = ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"];
-// Everything that counts as "AIVIL is unreachable". Anything else, such as a bad
-// certificate or a refused port number, can never lead to a fallback approval.
+// Everything that counts as "AIVIL is unreachable". It only words the reason:
+// no failure of any kind leads to an approval.
 const UNREACHABLE = [...NOT_CONNECTED, "ECONNRESET", "ECONNABORTED", "EPIPE", "ETIMEDOUT", "ENETDOWN",
   "UND_ERR_SOCKET", "UND_ERR_HEADERS_TIMEOUT"];
 
 const errorCode = (e) => e?.cause?.code || e?.code;
+
+// A verdict is passed on only if the server said it succeeded. An approval must
+// also be about this agent and must not itself ask for sign-off.
+const isVerdictFor = (data, agentId) => {
+  const v = data.verdict;
+  if (data.success !== true || !VERDICTS.includes(v?.status)) return false;
+  if (v.status !== "APPROVED") return true;
+  return v.agent_id === String(agentId) &&
+    (v.flags === undefined || (Array.isArray(v.flags) && !v.flags.includes("NEEDS_SIGNOFF")));
+};
 
 // An id is one path segment: it must not be able to name a different route.
 const segment = (value, name) => {
@@ -100,6 +109,15 @@ const segment = (value, name) => {
 };
 
 // ─── VERSION CHECK ───────────────────────────────────────────────────────────
+// Only a newer release is announced: npm's "latest" can be older than this copy.
+const isNewer = (latest, current) => {
+  const parts = (v) => /^(\d+)\.(\d+)\.(\d+)$/.exec(v)?.slice(1).map(Number);
+  const a = parts(latest), b = parts(current);
+  if (!a || !b) return false;
+  const i = a.findIndex((n, k) => n !== b[k]);
+  return i >= 0 && a[i] > b[i];
+};
+
 const checkForUpdates = () => {
   try {
     const https = require("https");
@@ -110,7 +128,7 @@ const checkForUpdates = () => {
       res.on("end", () => {
         try {
           const latest = JSON.parse(data).version;
-          if (latest && latest !== AIVIL_VERSION) {
+          if (isNewer(latest, AIVIL_VERSION)) {
             console.log(
               `\n  [AIVIL] Update available: ${AIVIL_VERSION} → ${latest}` +
               `\n  Run: npm install aivil@latest\n`
@@ -146,9 +164,8 @@ class AIVIL {
    * @param {string} [config.baseUrl]        - Custom API URL (default: api.aivildev.com)
    * @param {number} [config.timeout=8000]   - Request timeout in ms
    * @param {number} [config.retries=2]      - Retry attempts on network errors
-   * @param {string} [config.fallback]       - "escalate"|"block"|"approve" when AIVIL gives no verdict
-   * @param {boolean}[config.allowFallbackApproval=false] - Required for fallback "approve":
-   *   actions are then APPROVED without any policy check while AIVIL is unreachable
+   * @param {string} [config.fallback]       - "escalate" (default) or "block" when AIVIL gives
+   *   no verdict. There is no approving fallback.
    * @param {boolean}[config.debug=false]    - Log all requests
    */
   constructor(config = {}) {
@@ -160,7 +177,6 @@ class AIVIL {
     this.timeout  = config.timeout > 0 && config.timeout <= 2147483647 ? config.timeout : DEFAULT_TIMEOUT;
     this.retries  = Number.isInteger(config.retries) && config.retries >= 0 ? config.retries : MAX_RETRIES;
     this.fallback = config.fallback || "escalate";
-    this.allowFallbackApproval = config.allowFallbackApproval === true;
     this._debug   = config.debug    || false;
     this._log     = this._debug ? (...a) => console.log("[AIVIL]", ...a) : () => {};
 
@@ -188,31 +204,26 @@ class AIVIL {
       );
     }
 
-    const choice = this._fallbackStatus(this.fallback);
-    if (!choice) {
-      console.warn(`[AIVIL] ⚠ Unknown fallback "${String(this.fallback)}". Using "escalate".`);
-    } else if (choice === "APPROVED" && !this.allowFallbackApproval) {
-      console.warn('[AIVIL] ⚠ fallback "approve" needs allowFallbackApproval: true. Using "escalate".');
+    if (!this._fallbackStatus(this.fallback)) {
+      console.warn(`[AIVIL] ⚠ fallback "${String(this.fallback)}" is not supported. Using "escalate".`);
+    }
+    if (this.isDemo) {
+      console.warn("[AIVIL] ⚠ Demo key: verdicts are examples (demo: true) and authorise nothing.");
     }
   }
 
   // ─── FALLBACK ─────────────────────────────────────────────────────────────
   _fallbackStatus(fallback) {
     const name = typeof fallback === "string" ? fallback.toLowerCase() : "";
-    if (name === "approve" || name === "approved") return "APPROVED";
     if (name === "block" || name === "blocked") return "BLOCKED";
     if (name === "escalate") return "ESCALATE";
     return null;
   }
 
-  // The verdict used when the server gave none. APPROVED needs both the explicit
-  // opt-in and a server that could not be reached at all.
-  _fallbackVerdict(agentId, fallback, failure, action) {
+  // The verdict used when the server gave none. It is never APPROVED.
+  _fallbackVerdict(agentId, fallback, failure) {
     const unreachable = failure.unreachable === true;
-    let status = this._fallbackStatus(fallback) || "ESCALATE";
-    // Money is never approved unchecked: whether it needs sign-off cannot be known.
-    const free = action?.amount === 0 || (action?.amount === undefined && FREE_TYPES.includes(action?.type));
-    if (status === "APPROVED" && !(this.allowFallbackApproval && unreachable && free)) status = "ESCALATE";
+    const status = this._fallbackStatus(fallback) || "ESCALATE";
     console.warn(`[AIVIL] ⚠ No verdict (${failure.message}) Fallback: ${status}`);
     return {
       status,
@@ -358,7 +369,7 @@ class AIVIL {
   // ─── AUDIT ───────────────────────────────────────────────────────────────
   /**
    * Audit an agent action BEFORE executing it.
-   * Every decision is logged to your dashboard in real time.
+   * Policy decisions appear on your dashboard. Some refusals are not logged.
    *
    * Proceed only when status is exactly "APPROVED". When the server gives no
    * verdict (unreachable, server error, unreadable answer) the result is the
@@ -372,8 +383,7 @@ class AIVIL {
    * @param {string} action.domain      - Target domain e.g. "openai.com"
    * @param {string} action.description - Plain English description
    * @param {Object} [opts]
-   * @param {string} [opts.fallback]    - Override fallback: "escalate"|"block"|"approve"
-   *                                      ("approve" still needs allowFallbackApproval)
+   * @param {string} [opts.fallback]    - Override fallback: "escalate"|"block"
    * @returns {Promise<{status, reason, flags, signature, audit_id, trust_score, agent_registry}>}
    *
    * @example
@@ -390,7 +400,7 @@ class AIVIL {
     let failure;
     try {
       const data = await this._request("POST", `/agents/${segment(agentId, "agentId")}/audit`, { action });
-      if (data.success !== false && VERDICTS.includes(data.verdict?.status)) return data.verdict;
+      if (isVerdictFor(data, agentId)) return data.verdict;
       failure = new AIVILError("The response held no valid verdict.", "BAD_RESPONSE", 502);
     } catch (e) {
       if (!(e instanceof AIVILError)) throw new AIVILError(`Audit failed: ${e?.message}`, "UNEXPECTED_ERROR");
@@ -398,7 +408,7 @@ class AIVIL {
       if (e.status >= 400 && e.status < 500) throw e;
       failure = e;
     }
-    return this._fallbackVerdict(agentId, fallback, failure, action);
+    return this._fallbackVerdict(agentId, fallback, failure);
   }
 
   // ─── APPROVALS ───────────────────────────────────────────────────────────
@@ -408,6 +418,9 @@ class AIVIL {
   /** @returns {Promise<Object>} status is "pending", "approved", "rejected", ... */
   async getApproval(agentId, approvalId) {
     const data = await this._request("GET", `/agents/${segment(agentId, "agentId")}/approvals/${segment(approvalId, "approvalId")}`);
+    if (data.success !== true || data.approval?.id !== approvalId) {
+      throw new AIVILError("The response did not hold the request. Do not proceed.", "BAD_RESPONSE", 502);
+    }
     return data.approval;
   }
 
@@ -420,7 +433,7 @@ class AIVIL {
     const { type, amount, domain, description } = action || {};
     const data = await this._request("POST", `/agents/${segment(agentId, "agentId")}/approvals/${segment(approvalId, "approvalId")}/claim`,
       { action: { type, amount, domain, description } });
-    if (data.claimed !== true || data.approval_id !== approvalId) {
+    if (data.success !== true || data.claimed !== true || data.approval_id !== approvalId) {
       throw new AIVILError("The response did not confirm the claim. Do not proceed.", "BAD_RESPONSE", 502);
     }
     return data;

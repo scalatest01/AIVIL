@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
+import { InfoLinks } from "./InfoPages";
 
 const API = "https://api.aivildev.com";
 
 const C = {
   bg:"#04060c", surface:"#080c14", card:"#0d1220",
   border:"#151f30", gold:"#c9a84c", goldDim:"rgba(201,168,76,0.08)",
-  text:"#dde4f0", textDim:"#3d5070", textMid:"#7a90b8",
+  text:"#dde4f0", textDim:"#7b8bae", textMid:"#7a90b8",
   green:"#00d68f", red:"#ff4d6a", blue:"#4fc3f7",
 };
 
@@ -24,7 +25,7 @@ const ScoreRing = ({ score, size=80 }) => {
       </svg>
       <div style={{ position:"absolute", inset:0, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center" }}>
         <div style={{ fontSize:20, fontFamily:"'Playfair Display',serif", color }}>{score}</div>
-        <div style={{ fontSize:8, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>TRUST</div>
+        <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>TRUST</div>
       </div>
     </div>
   );
@@ -96,7 +97,7 @@ export default function AgentProfilePage() {
         <a href="/" style={{ fontFamily:"'Playfair Display',serif", fontSize:20, color:C.gold, letterSpacing:3, textDecoration:"none" }}>AIVIL</a>
         <div style={{ display:"flex", gap:16, alignItems:"center" }}>
           <a href="/docs" style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, textDecoration:"none" }}>Docs</a>
-          <a href="/signup#register" style={{ background:C.gold, color:C.bg, padding:"7px 16px", borderRadius:4, fontSize:10, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, textDecoration:"none" }}>GET API KEY →</a>
+          <a href="/signup#register" style={{ background:C.gold, color:C.bg, padding:"7px 16px", borderRadius:4, fontSize:11, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700, textDecoration:"none" }}>GET API KEY →</a>
         </div>
       </div>
 
@@ -139,7 +140,7 @@ export default function AgentProfilePage() {
                 <div style={{ flex:1 }}>
                   <div style={{ display:"flex", alignItems:"center", gap:12, marginBottom:6 }}>
                     <h1 style={{ fontFamily:"'Playfair Display',serif", fontSize:32, color:C.text, fontWeight:400 }}>{agent.name}</h1>
-                    <span style={{ fontSize:10, padding:"3px 10px", borderRadius:10, background:`${getStatusColor(agent.status)}11`, border:`1px solid ${getStatusColor(agent.status)}33`, color:getStatusColor(agent.status), fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>
+                    <span style={{ fontSize:11, padding:"3px 10px", borderRadius:10, background:`${getStatusColor(agent.status)}11`, border:`1px solid ${getStatusColor(agent.status)}33`, color:getStatusColor(agent.status), fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>
                       {agent.status?.toUpperCase()}
                     </span>
                   </div>
@@ -150,24 +151,24 @@ export default function AgentProfilePage() {
 
               <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
                 <div style={{ background:C.surface, borderRadius:6, padding:"12px 14px" }}>
-                  <div style={{ fontSize:9, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:4 }}>AGENT ID</div>
+                  <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:4 }}>AGENT ID</div>
                   <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between" }}>
                     <span style={{ fontSize:13, color:C.gold, fontFamily:"'JetBrains Mono',monospace" }}>{agent.agent_id}</span>
-                    <button onClick={()=>copy(agent.agent_id,"id")} style={{ background:"transparent", border:"none", color:copied==="id"?C.green:C.textDim, cursor:"pointer", fontSize:10 }}>
+                    <button onClick={()=>copy(agent.agent_id,"id")} style={{ background:"transparent", border:"none", color:copied==="id"?C.green:C.textDim, cursor:"pointer", fontSize:11 }}>
                       {copied==="id"?"✓":"⎘"}
                     </button>
                   </div>
                 </div>
                 <div style={{ background:C.surface, borderRadius:6, padding:"12px 14px" }}>
-                  <div style={{ fontSize:9, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:4 }}>JURISDICTION (AS REGISTERED)</div>
+                  <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:4 }}>JURISDICTION (AS REGISTERED)</div>
                   <span style={{ fontSize:13, color:C.text }}>{agent.jurisdiction || "—"}</span>
                 </div>
                 <div style={{ background:C.surface, borderRadius:6, padding:"12px 14px" }}>
-                  <div style={{ fontSize:9, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:4 }}>BORN</div>
+                  <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:4 }}>BORN</div>
                   <span style={{ fontSize:12, color:C.text }}>{fmt(agent.born_at)}</span>
                 </div>
                 <div style={{ background:C.surface, borderRadius:6, padding:"12px 14px" }}>
-                  <div style={{ fontSize:9, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:4 }}>CHECKED AT</div>
+                  <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:4 }}>CHECKED AT</div>
                   <span style={{ fontSize:12, color:C.text }}>{fmt(agent.verified_at)}</span>
                 </div>
               </div>
@@ -175,7 +176,7 @@ export default function AgentProfilePage() {
 
             {/* DID */}
             <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:10, padding:20, marginBottom:16 }}>
-              <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:10 }}>REGISTRY IDENTIFIER (DID) · DOES NOT VERIFY IDENTITY</div>
+              <div style={{ fontSize:11, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:10 }}>REGISTRY IDENTIFIER (DID) · DOES NOT VERIFY IDENTITY</div>
               <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", background:C.surface, borderRadius:6, padding:"10px 14px" }}>
                 <span style={{ fontSize:12, color:C.blue, fontFamily:"'JetBrains Mono',monospace" }}>{agent.did}</span>
                 <button onClick={()=>copy(agent.did,"did")} style={{ background:"transparent", border:"none", color:copied==="did"?C.green:C.textDim, cursor:"pointer", fontSize:11 }}>
@@ -188,12 +189,12 @@ export default function AgentProfilePage() {
             {agent.public_key && (
               <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:10, padding:20, marginBottom:16 }}>
                 <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10 }}>
-                  <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace" }}>PUBLIC KEY</div>
-                  <button onClick={()=>copy(agent.public_key,"key")} style={{ background:"transparent", border:`1px solid ${C.border}`, borderRadius:3, color:copied==="key"?C.green:C.textDim, padding:"3px 10px", cursor:"pointer", fontSize:9, fontFamily:"'JetBrains Mono',monospace" }}>
+                  <div style={{ fontSize:11, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace" }}>PUBLIC KEY</div>
+                  <button onClick={()=>copy(agent.public_key,"key")} style={{ background:"transparent", border:`1px solid ${C.border}`, borderRadius:3, color:copied==="key"?C.green:C.textDim, padding:"3px 10px", cursor:"pointer", fontSize:11, fontFamily:"'JetBrains Mono',monospace" }}>
                     {copied==="key"?"✓ COPIED":"COPY"}
                   </button>
                 </div>
-                <div style={{ background:C.surface, borderRadius:6, padding:"12px 14px", fontSize:10, color:C.textMid, fontFamily:"'JetBrains Mono',monospace", wordBreak:"break-all", lineHeight:1.6 }}>
+                <div style={{ background:C.surface, borderRadius:6, padding:"12px 14px", fontSize:11, color:C.textMid, fontFamily:"'JetBrains Mono',monospace", wordBreak:"break-all", lineHeight:1.6 }}>
                   {agent.public_key.slice(0, 120)}...
                 </div>
               </div>
@@ -201,7 +202,7 @@ export default function AgentProfilePage() {
 
             {/* Birth hash */}
             <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:10, padding:20, marginBottom:24 }}>
-              <div style={{ fontSize:10, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:10 }}>BIRTH CERTIFICATE HASH</div>
+              <div style={{ fontSize:11, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:10 }}>BIRTH CERTIFICATE HASH</div>
               <div style={{ background:C.surface, borderRadius:6, padding:"10px 14px", fontSize:11, color:C.textMid, fontFamily:"'JetBrains Mono',monospace", wordBreak:"break-all" }}>
                 {agent.birth_hash || "—"}
               </div>
@@ -216,7 +217,7 @@ export default function AgentProfilePage() {
               <div style={{ background:C.bg, borderRadius:6, padding:"12px 14px", fontSize:11, color:C.textMid, fontFamily:"'JetBrains Mono',monospace", lineHeight:2, marginBottom:12 }}>
                 <span style={{ color:C.blue }}>curl</span> https://api.aivildev.com/verify/{agent.agent_id}
               </div>
-              <button onClick={()=>copy(`curl https://api.aivildev.com/verify/${agent.agent_id}`,"curl")} style={{ background:"transparent", border:`1px solid ${C.gold}33`, borderRadius:4, color:copied==="curl"?C.green:C.gold, padding:"6px 14px", cursor:"pointer", fontSize:9, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace" }}>
+              <button onClick={()=>copy(`curl https://api.aivildev.com/verify/${agent.agent_id}`,"curl")} style={{ background:"transparent", border:`1px solid ${C.gold}33`, borderRadius:4, color:copied==="curl"?C.green:C.gold, padding:"6px 14px", cursor:"pointer", fontSize:11, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace" }}>
                 {copied==="curl"?"✓ COPIED":"COPY COMMAND"}
               </button>
             </div>
@@ -229,6 +230,7 @@ export default function AgentProfilePage() {
               <a href="/" style={{ fontSize:11, color:C.gold, fontFamily:"'JetBrains Mono',monospace", textDecoration:"none" }}>
                 aivildev.com
               </a>
+              <div style={{ marginTop:12 }}><InfoLinks /></div>
             </div>
 
           </div>

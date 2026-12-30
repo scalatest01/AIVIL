@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { accountChanged } from "./dashboardSession";
+import { InfoLinks } from "./InfoPages";
 
 const API = "https://api.aivildev.com";
 
 const C = {
   bg:"#04060c", card:"#080c14", border:"#151f30",
   gold:"#c9a84c", goldDim:"rgba(201,168,76,0.1)",
-  text:"#dde4f0", textDim:"#3d5070", textMid:"#7a90b8",
+  text:"#dde4f0", textDim:"#7b8bae", textMid:"#7a90b8",
   green:"#00d68f", red:"#ff4d6a",
 };
 
@@ -87,8 +88,8 @@ export default function DevPortal() {
 
   const inp = (key, label, type = "text", placeholder = "") => (
     <div style={{ marginBottom: 16 }}>
-      <div style={{ fontSize: 10, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 6 }}>{label}</div>
-      <input
+      <div style={{ fontSize: 11, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 6 }}>{label}</div>
+      <input aria-label={label}
         type={type}
         value={form[key]}
         onChange={e => up(key, e.target.value)}
@@ -117,7 +118,7 @@ export default function DevPortal() {
         @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300&family=JetBrains+Mono:wght@300;400;500&display=swap');
         * { box-sizing: border-box; margin: 0; padding: 0; }
         @keyframes fadeUp { from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)} }
-        input::placeholder { color: #2a3a5a; }
+        input::placeholder { color: #5d6d90; }
       `}</style>
 
       <div style={{ width: "100%", maxWidth: 460, animation: "fadeUp 0.4s ease" }}>
@@ -125,7 +126,7 @@ export default function DevPortal() {
         {/* Logo */}
         <div style={{ textAlign: "center", marginBottom: 40 }}>
           <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 32, color: C.gold, letterSpacing: 4, marginBottom: 6 }}>AIVIL</div>
-          <div style={{ fontSize: 10, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", letterSpacing: 3 }}>AI VITAL IDENTITY LAYER</div>
+          <div style={{ fontSize: 11, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", letterSpacing: 3 }}>AI VITAL IDENTITY LAYER</div>
         </div>
 
         {/* LOGIN */}
@@ -152,11 +153,12 @@ export default function DevPortal() {
           <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: 32 }}>
             <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 24, color: C.text, marginBottom: 4 }}>Create account</div>
             <div style={{ fontSize: 11, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", marginBottom: 28 }}>We will email you a link to set your password</div>
-            {inp("name", "YOUR NAME", "text", "Himanshu")}
+            {inp("name", "YOUR NAME", "text", "Your name")}
             {inp("company", "COMPANY (OPTIONAL)", "text", "Acme Corp")}
             {inp("email", "EMAIL", "email", "you@company.com")}
             <ErrorBox/>
             <Btn label={loading ? "CREATING ACCOUNT…" : "CREATE ACCOUNT →"} onClick={handleRegister} disabled={loading}/>
+            <div style={{ marginTop: 14 }}><InfoLinks /></div>
             <div style={{ textAlign: "center", fontSize: 12, color: C.textDim, fontFamily: "'JetBrains Mono',monospace" }}>
               Already have an account?{" "}
               <span onClick={() => reset("login")} style={{ color: C.gold, cursor: "pointer" }}>Sign in</span>
@@ -198,7 +200,7 @@ export default function DevPortal() {
           <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: 32, textAlign: "center" }}>
             <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 24, color: C.green, marginBottom: 8 }}>Check your email</div>
             <div style={{ fontSize: 12, color: C.textMid, fontFamily: "'JetBrains Mono',monospace", marginBottom: 24, lineHeight: 1.8 }}>
-              We sent a link to <span style={{ color: C.text }}>{form.email}</span>. Open it to set your password, then sign in to the dashboard and create your API key.<br/><br/>
+              We sent a link to <span style={{ color: C.text }}>{form.email}</span>. Open it to set your password, then sign in to the dashboard: your first API key is made for you.<br/><br/>
               Nothing arrived? Use "Forgot password?" on the sign-in form.
             </div>
             <span onClick={() => reset("login")} style={{ color: C.gold, cursor: "pointer", fontSize: 11, fontFamily: "'JetBrains Mono',monospace" }}>
@@ -217,14 +219,14 @@ export default function DevPortal() {
               </div>
             </div>
             <div style={{ background: "#030508", border: `1px solid ${C.border}`, borderRadius: 6, padding: 16, marginBottom: 20 }}>
-              <div style={{ fontSize: 10, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 6 }}>SIGNED IN AS</div>
+              <div style={{ fontSize: 11, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 6 }}>SIGNED IN AS</div>
               <div style={{ fontSize: 12, color: C.textMid, fontFamily: "'JetBrains Mono',monospace" }}>{result.developer?.email}</div>
             </div>
             <div style={{ fontSize: 11, color: C.textMid, fontFamily: "'JetBrains Mono',monospace", marginBottom: 16, lineHeight: 1.8 }}>
-              The dashboard asks for an admin key. Use this account's key.
+              The dashboard asks for an admin key. No key yet? Sign in there and one is made for you.
             </div>
             <div style={{ display: "flex", gap: 10 }}>
-              <a href="/app" style={{ flex: 1, background: C.gold, border: "none", borderRadius: 5, color: C.bg, padding: "11px", fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, textAlign: "center", textDecoration: "none" }}>
+              <a href="/app#signin" style={{ flex: 1, background: C.gold, border: "none", borderRadius: 5, color: C.bg, padding: "11px", fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, textAlign: "center", textDecoration: "none" }}>
                 OPEN DASHBOARD →
               </a>
               <button onClick={() => { accountChanged(); setMode("login"); setResult(null); setForm({ email:"", password:"", name:"", company:"" }); }} style={{ background: "transparent", border: `1px solid ${C.border}`, borderRadius: 5, color: C.textDim, padding: "11px 20px", cursor: "pointer", fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace" }}>
@@ -234,7 +236,7 @@ export default function DevPortal() {
           </div>
         )}
 
-        <div style={{ textAlign: "center", marginTop: 24, fontSize: 10, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1 }}>
+        <div style={{ textAlign: "center", marginTop: 24, fontSize: 11, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1 }}>
           Registered agents. Recorded decisions.
         </div>
       </div>

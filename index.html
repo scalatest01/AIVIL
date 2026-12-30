@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
 
     <!-- ─── PRIMARY SEO ──────────────────────────────────────────────────── -->
@@ -10,18 +11,22 @@
     <meta name="keywords" content="AI agent audit trail, AI agent policy engine, AI agent monitoring, AI agent identity, LangChain audit, Claude agent monitoring, MCP server, agent governance, AI agent spending limits, AI agent audit log, human approval, npm aivil, AI agent security" />
     <meta name="robots" content="index, follow" />
     <meta name="author" content="AIVIL" />
-    <link rel="canonical" href="https://aivildev.com" />
+    <link rel="canonical" href="https://www.aivildev.com" />
 
     <!-- ─── OPEN GRAPH ────────────────────────────────────────────────────── -->
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://aivildev.com" />
+    <meta property="og:url" content="https://www.aivildev.com" />
     <meta property="og:title" content="AIVIL — AI Agent Audit Trail & Policy Engine" />
     <meta property="og:description" content="Agent registry, spending limits, human approval and an append-only decision log for your AI agents. Free during early access." />
     <meta property="og:site_name" content="AIVIL" />
     <meta property="og:locale" content="en_US" />
+    <meta property="og:image" content="https://www.aivildev.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
 
     <!-- ─── TWITTER CARD ──────────────────────────────────────────────────── -->
-    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://www.aivildev.com/og.png" />
     <meta name="twitter:site" content="@Aivilopen" />
     <meta name="twitter:creator" content="@Aivilopen" />
     <meta name="twitter:title" content="AIVIL — AI Agent Audit Trail & Policy Engine" />
@@ -101,25 +106,15 @@
     }
     </script>
 
-    <!-- ─── GOOGLE ANALYTICS ──────────────────────────────────────────────── -->
-    <!-- Public pages only. Never on the dashboard, sign-in, sign-up or password
-         reset: a third-party script could read what is typed there. A list of
-         what may load it, so that a new page is private until someone says otherwise. -->
-    <script>
-      if (/^\/(pricing\/?|docs\/?|agent\/[^/]+\/?)?$/.test(location.pathname)) {
-        window.dataLayer = window.dataLayer || [];
-        window.gtag = function () { dataLayer.push(arguments); };
-        gtag('js', new Date());
-        // Never send the query or fragment.
-        gtag('config', 'G-TD6TJXXNE9', { page_location: location.origin + location.pathname });
-        var tag = document.createElement('script');
-        tag.async = true;
-        tag.src = 'https://www.googletagmanager.com/gtag/js?id=G-TD6TJXXNE9';
-        document.head.appendChild(tag);
+    <style>
+      @media (pointer: coarse) {
+        button, [role="button"] { min-height: 40px; min-width: 40px; }
+        nav a:not(.nav-extra), footer a, .info-links a { display: inline-flex; align-items: center; min-height: 40px; }
       }
-    </script>
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <script type="module" src="/src/index.jsx"></script>
   </body>
 </html>

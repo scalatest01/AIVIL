@@ -4,7 +4,7 @@ const os = require("os");
 const path = require("path");
 const http = require("http");
 const { spawn } = require("child_process");
-const AIVIL = require("../../../index.js");
+const AIVIL = require("../../../sdk/index.js");
 const { boot, rows, assert, ROOT } = require("../helpers");
 
 const agentOf = async (s, id) => (await rows(s, `select * from agents where id = '${id}'`))[0];
@@ -274,17 +274,15 @@ module.exports = [
     });
   })],
 
-  ["the SDK's opt-in approval during an outage never covers money", async () => {
+  ["no SDK option approves during an outage", async () => {
     const real = global.fetch;
     global.fetch = async () => { throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } }); };
     try {
       const sdk = new AIVIL({ apiKey: "aivil_agt_x", retries: 0, fallback: "approve", allowFallbackApproval: true });
       const status = async (action) => (await sdk.audit("AGT-1", action)).status;
-      for (const action of [{ type: "purchase", amount: 0.01 }, { type: "search", amount: 5 }, { type: "purchase" }, { amount: "0" }, {}]) {
+      for (const action of [{ type: "search" }, { type: "purchase", amount: 0 }, { type: "purchase", amount: 0.01 }, { type: "search", amount: 5 }, { type: "purchase" }, { amount: "0" }, {}]) {
         assert.equal(await status(action), "ESCALATE", JSON.stringify(action));
       }
-      assert.equal(await status({ type: "search" }), "APPROVED");
-      assert.equal(await status({ type: "purchase", amount: 0 }), "APPROVED");
     } finally { global.fetch = real; }
   }],
 ];

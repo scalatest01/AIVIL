@@ -47,3 +47,7 @@ coverage/
 
 # Browser test screenshots
 test/local/browser/screenshots/
+
+# Python build output
+__pycache__/
+*.egg-info/

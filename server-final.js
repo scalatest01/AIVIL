@@ -37,6 +37,7 @@ const API_BASE      = process.env.API_URL      || "https://api.aivildev.com";
 const REGISTRY_BASE = process.env.REGISTRY_URL || "https://aivildev.com";
 
 const app = express();
+app.disable("x-powered-by");
 app.set("trust proxy", 1);
 
 // Express 4 does not catch a rejected promise, which would end the Node process.

@@ -6,7 +6,7 @@ const API = "https://api.aivildev.com";
 const C = {
   bg:"#04060c", card:"#080c14", border:"#151f30",
   gold:"#c9a84c", goldDim:"rgba(201,168,76,0.1)",
-  text:"#dde4f0", textDim:"#3d5070", textMid:"#7a90b8",
+  text:"#dde4f0", textDim:"#7b8bae", textMid:"#7a90b8",
   green:"#00d68f", red:"#ff4d6a",
 };
 
@@ -74,7 +74,7 @@ export default function ResetPasswordPage() {
         @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600&family=JetBrains+Mono:wght@300;400;500&display=swap');
         * { box-sizing: border-box; margin: 0; padding: 0; }
         @keyframes fadeUp { from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)} }
-        input::placeholder { color: #2a3a5a; }
+        input::placeholder { color: #5d6d90; }
       `}</style>
 
       <div style={{ width: "100%", maxWidth: 440, animation: "fadeUp 0.4s ease" }}>
@@ -82,7 +82,7 @@ export default function ResetPasswordPage() {
         {/* Logo */}
         <div style={{ textAlign: "center", marginBottom: 40 }}>
           <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 32, color: C.gold, letterSpacing: 4, marginBottom: 6 }}>AIVIL</div>
-          <div style={{ fontSize: 10, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", letterSpacing: 3 }}>AI VITAL IDENTITY LAYER</div>
+          <div style={{ fontSize: 11, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", letterSpacing: 3 }}>AI VITAL IDENTITY LAYER</div>
         </div>
 
         {/* Invalid token */}
@@ -107,9 +107,9 @@ export default function ResetPasswordPage() {
             <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 24, color: C.green, marginBottom: 8 }}>Password updated</div>
             <div style={{ fontSize: 12, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", marginBottom: 24, lineHeight: 1.8 }}>
               Your password has been successfully updated.<br/>
-              No API key yet? Choose "No key yet, or lost it?" on the dashboard sign-in screen to create one.
+              Sign in on the dashboard. If you have no API key yet, one is made for you.
             </div>
-            <a href="/app" style={{ background: C.gold, color: C.bg, padding: "10px 24px", borderRadius: 4, fontSize: 10, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, textDecoration: "none" }}>
+            <a href="/app#signin" style={{ background: C.gold, color: C.bg, padding: "10px 24px", borderRadius: 4, fontSize: 11, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, textDecoration: "none" }}>
               GO TO DASHBOARD →
             </a>
           </div>
@@ -122,8 +122,8 @@ export default function ResetPasswordPage() {
             <div style={{ fontSize: 11, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", marginBottom: 28 }}>Choose a strong password for your account</div>
 
             <div style={{ marginBottom: 16 }}>
-              <div style={{ fontSize: 10, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 6 }}>NEW PASSWORD</div>
-              <input
+              <div style={{ fontSize: 11, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 6 }}>NEW PASSWORD</div>
+              <input aria-label="New password"
                 type="password"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
@@ -133,8 +133,8 @@ export default function ResetPasswordPage() {
             </div>
 
             <div style={{ marginBottom: 20 }}>
-              <div style={{ fontSize: 10, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 6 }}>CONFIRM PASSWORD</div>
-              <input
+              <div style={{ fontSize: 11, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 6 }}>CONFIRM PASSWORD</div>
+              <input aria-label="Repeat password"
                 type="password"
                 value={confirm}
                 onChange={e => setConfirm(e.target.value)}
@@ -161,7 +161,7 @@ export default function ResetPasswordPage() {
           </div>
         )}
 
-        <div style={{ textAlign: "center", marginTop: 24, fontSize: 10, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1 }}>
+        <div style={{ textAlign: "center", marginTop: 24, fontSize: 11, color: C.textDim, fontFamily: "'JetBrains Mono',monospace", letterSpacing: 1 }}>
           Registered agents. Recorded decisions.
         </div>
       </div>

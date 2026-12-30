@@ -1,5 +1,6 @@
 const express = require("express");
 const app = express();
+app.disable("x-powered-by");
 app.use(express.json());
 
 const PORT = 3003;
@@ -166,7 +167,7 @@ const TOOLS = [
   },
   {
     name: "aivil_suspend_agent",
-    description: "Needs an admin key. Suspend a rogue or misbehaving agent immediately. Agent cannot act until reactivated.",
+    description: "Needs an admin key. Suspend a rogue or misbehaving agent. AIVIL then answers BLOCKED to its audit requests until it is reactivated. This cannot stop an agent that acts without asking.",
     inputSchema: {
       type: "object",
       properties: {

@@ -50,7 +50,7 @@ module.exports = [
     // Works whether the link opens the sign-in form or the sign-up form.
     await h.page.getByPlaceholder("you@company.com").waitFor();
     if (await h.page.getByText("Create one").count()) await h.page.getByText("Create one").click();
-    await h.page.getByPlaceholder("Himanshu").fill("New Developer");
+    await h.page.getByPlaceholder("Your name").fill("New Developer");
     await h.page.getByPlaceholder("you@company.com").fill(EMAIL);
     await h.page.getByPlaceholder("you@company.com").press("Enter");
     await see(h, "Check your email");
@@ -73,20 +73,10 @@ module.exports = [
     assert.equal(h.server.supabase.passwordOf(EMAIL), PASSWORD);
 
     await h.page.getByRole("link", { name: "GO TO DASHBOARD →" }).click();
-    await h.page.getByRole("button", { name: /No key yet/ }).click();
     await adminSignIn(h, EMAIL, PASSWORD);
-    await button(h, "CREATE KEY").waitFor();
-    await h.shot("04-key-management");
-    // The password box is emptied after sign-in; an empty one is explained.
-    await button(h, "CREATE KEY").click();
-    await see(h, "Enter your password first.");
-    await h.page.getByPlaceholder(/needed for every change/).fill("not-the-password");
-    await button(h, "CREATE KEY").click();
-    await see(h, "Wrong password");
-    await h.shot("05-wrong-password-for-key");
-    await h.page.getByPlaceholder(/needed for every change/).fill(PASSWORD);
-    await button(h, "CREATE KEY").click();
+    // A new account gets its first key from the sign-in itself.
     await see(h, "SHOWN ONCE");
+    await h.shot("04-key-management");
     const key = await h.page.getByText(/^aivil_[A-Za-z0-9_-]{20,}$/).innerText();
     await h.shot("06-first-key");
     const shown = await h.browserState();
@@ -95,8 +85,8 @@ module.exports = [
       assert.ok(!shown[place].includes(PASSWORD), `password in ${place}`);
     }
 
-    await h.page.getByPlaceholder(/^aivil_x/).fill(key);
-    await h.page.getByPlaceholder(/^aivil_x/).press("Enter");
+    // No copying and pasting: the new key opens the dashboard.
+    await button(h, "OPEN DASHBOARD →").click();
     await see(h, "My Agents");
     await see(h, "Welcome back");
     await h.shot("07-dashboard");
@@ -116,7 +106,7 @@ module.exports = [
     assert.equal(sent(h, "/auth/register").length, 0);
 
     // An existing address gets the same answer as a new one.
-    await h.page.getByPlaceholder("Himanshu").fill("Someone");
+    await h.page.getByPlaceholder("Your name").fill("Someone");
     await h.page.getByPlaceholder("you@company.com").fill(EMAIL);
     await button(h, "CREATE ACCOUNT →").click();
     await see(h, "Check your email");
@@ -126,7 +116,7 @@ module.exports = [
     let limited;
     for (let i = 0; i < 5 && !limited; i++) {
       await openSignUp(h);
-      await h.page.getByPlaceholder("Himanshu").fill("Someone");
+      await h.page.getByPlaceholder("Your name").fill("Someone");
       await h.page.getByPlaceholder("you@company.com").fill(`more${i}@example.test`);
       await button(h, "CREATE ACCOUNT →").click();
       await h.page.getByText(/Check your email|Too many registrations/).waitFor();
@@ -144,7 +134,7 @@ module.exports = [
       await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": SITE }, body: '{"success":true}' });
     });
     await openSignUp(h);
-    await h.page.getByPlaceholder("Himanshu").fill("Someone");
+    await h.page.getByPlaceholder("Your name").fill("Someone");
     await h.page.getByPlaceholder("you@company.com").fill(EMAIL);
     await h.page.getByPlaceholder("you@company.com").press("Enter");
     await see(h, "CREATING ACCOUNT…");
@@ -155,7 +145,7 @@ module.exports = [
 
   withApp("sign-up: an address that is not an email is refused in the page", async (h) => {
     await openSignUp(h);
-    await h.page.getByPlaceholder("Himanshu").fill("Someone");
+    await h.page.getByPlaceholder("Your name").fill("Someone");
     await h.page.getByPlaceholder("you@company.com").fill("not-an-email");
     await button(h, "CREATE ACCOUNT →").click();
     await h.page.getByText(/Check your email|valid email/i).first().waitFor();

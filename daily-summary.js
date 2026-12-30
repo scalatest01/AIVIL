@@ -106,7 +106,7 @@ const sendDailySummary = async () => {
           </a>
 
           <div style="color:#3d5070;font-size:10px;text-align:center;line-height:2;">
-            AIVIL · Every agent. Registered. Accountable. Alive.<br>
+            AIVIL · Registered agents. Recorded decisions.<br>
             aivildev.com · You are receiving this because you have an AIVIL account
           </div>
         </div>

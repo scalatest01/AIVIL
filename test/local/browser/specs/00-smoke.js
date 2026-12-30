@@ -22,12 +22,23 @@ module.exports = [
   }],
 
   withApp("every page renders, and nothing leaves this machine", async (h) => {
-    for (const where of ["/", "/signup", "/app", "/docs", "/pricing", "/reset-password", "/agent/AGT-NOPE"]) {
+    for (const where of ["/", "/signup", "/app", "/docs", "/pricing", "/reset-password", "/agent/AGT-NOPE", "/beta", "/limitations", "/privacy", "/terms"]) {
       await h.goto(where);
       await h.page.waitForFunction(() => document.querySelector("#root")?.innerText.length > 20);
       await h.shot(`page${where.replace(/\W+/g, "-")}`);
     }
     assert.ok(h.external.every((u) => /google|gstatic/.test(u)), h.external.join(" "));
+  }),
+
+  withApp("legal pages name the operator and a contact", async (h) => {
+    for (const where of ["/privacy", "/terms"]) {
+      await h.goto(where);
+      await h.page.getByRole("heading", { level: 1 }).waitFor();
+      const text = await h.page.locator("main").innerText();
+      assert.match(text, /Utkarsh Tripathi, Berlin/, where);
+      assert.match(text, /support@aivildev\.com/, where);
+      assert.doesNotMatch(text, /Draft/, where);
+    }
   }),
 
   withApp("the server refuses a page from another origin", async (h) => {

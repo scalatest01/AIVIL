@@ -62,6 +62,13 @@ const withServer = async (options, fn) => { const s = server(options); try { awa
 module.exports = [
   ["no workflow can be started by a push", async () => {
     for (const w of workflows()) {
+      // The health check may run on a schedule because it can change nothing.
+      if (w.name === "health.yml") {
+        assert.deepEqual(Object.keys(w.yaml.on).sort(), ["schedule", "workflow_dispatch"]);
+        assert.deepEqual(w.yaml.permissions, {});
+        assert.ok(!/secrets\.|uses:|ssh|-X |--data|environment:/.test(w.text), "the health check must stay read-only");
+        continue;
+      }
       assert.deepEqual(Object.keys(w.yaml.on), ["workflow_dispatch"], `${w.name} has other triggers`);
       assert.ok(!/SERVER_(HOST|USER|SSH_KEY)/.test(w.text), `${w.name} reads the old server's secrets`);
       for (const [, used] of w.text.matchAll(/uses:\s*(\S+)/g)) assert.match(used, /@[0-9a-f]{40}$/, "action not pinned to a commit");
