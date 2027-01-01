@@ -112,7 +112,7 @@ const PAGES = {
       ]],
       ["SDKs", [
         "Use npm aivil 3.0.0 or later and PyPI aivil-python 2.0.0 or later. Older versions can report an approval without any check when a fallback setting is changed.",
-        "The Python package has no human-approval methods. Use the npm package, the REST API or MCP.",
+        "Human approval needs npm aivil 3.0.0 or later, PyPI aivil-python 2.1.0 or later, the REST API or MCP.",
       ]],
       ["Service", [
         "One API server, no uptime promise and no status page.",
