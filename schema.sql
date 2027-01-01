@@ -668,7 +668,11 @@ END;
 $$;
 -- END approvals
 
--- Same text as migrations/006_approvals.sql (a test keeps them identical).
+-- Same text as migrations/007_risk_review.sql (a test keeps them identical).
+-- A warned request can cost nothing and still need a person.
+ALTER TABLE public.approval_requests DROP CONSTRAINT IF EXISTS approval_requests_action_amount_check;
+ALTER TABLE public.approval_requests ADD CONSTRAINT approval_requests_action_amount_check CHECK (action_amount >= 0);
+
 -- BEGIN record_audit
 -- One call is one transaction: the agent row is locked, the daily limit is checked
 -- against the locked values, and the audit record and the agent update commit
@@ -737,6 +741,8 @@ BEGIN
   ELSIF p_amount > 0 AND spent + held + p_amount > COALESCE((a.policy->>'spending_limit')::NUMERIC, 100) THEN
     chosen := 'over_limit';
   ELSIF p_amount > 0 AND p_amount >= COALESCE((a.policy->>'requires_human_signoff_over')::NUMERIC, 50) THEN
+    chosen := 'escalate';
+  ELSIF COALESCE(p_action->>'needs_review', '') = 'true' THEN
     chosen := 'escalate';
   ELSE
     chosen := 'approved';

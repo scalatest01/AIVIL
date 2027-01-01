@@ -129,7 +129,7 @@ module.exports = [
   ["a database without migration 005 gives no verdict at the threshold", withAgent(async ({ s, audit, status }) => {
     // Only the old function: the file as a whole refuses to run over migration 006.
     const old = fs.readFileSync(path.join(ROOT, "migrations", "001_record_audit.sql"), "utf8").replace(/\r\n/g, "\n");
-    const now = fs.readFileSync(path.join(ROOT, "migrations", "006_approvals.sql"), "utf8").replace(/\r\n/g, "\n");
+    const now = fs.readFileSync(path.join(ROOT, "migrations", "007_risk_review.sql"), "utf8").replace(/\r\n/g, "\n");
     const fn = (text) => text.slice(text.indexOf("-- BEGIN record_audit"), text.indexOf("-- END record_audit"));
     await s.supabase.db.exec(fn(old));
     const r = await audit({ type: "purchase", amount: 50 });

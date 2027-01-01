@@ -1,5 +1,6 @@
 require("dotenv").config();
 const { sendRogueAlert, sendApprovalNotice } = require("./email");
+const { risksIn } = require("./risks");
 
 const express = require("express");
 const cors    = require("cors");
@@ -912,12 +913,18 @@ const buildOutcomes = async (agent, action, amount, timestamp) => {
   // At or above the threshold a person has to agree. "approved" is then not even
   // offered to the database, so an older record_audit cannot choose it: it fails,
   // nothing is recorded and the caller gets no verdict.
-  const needsSignoff = amount > 0 && amount >= (policy.requires_human_signoff_over ?? 50);
+  const overThreshold = amount > 0 && amount >= (policy.requires_human_signoff_over ?? 50);
+  const risks = risksIn(action.description);
+  const needsSignoff = overThreshold || risks.length > 0;
+  const why = [
+    ...risks.map((r) => r.warning),
+    ...(overThreshold || !risks.length ? [`$${amount} requires human approval (threshold: $${policy.requires_human_signoff_over ?? 50}).`] : ["A person must check it first."]),
+  ].join(" ");
   const choices = blocked
     ? { blocked: ["BLOCKED", blocked.reason, [blocked.flag]] }
     : {
         ...(!needsSignoff && { approved: ["APPROVED", "All policy checks passed.", []] }),
-        escalate:   ["ESCALATE", `$${amount} requires human approval (threshold: $${policy.requires_human_signoff_over ?? 50}).`, ["NEEDS_SIGNOFF"]],
+        escalate:   ["ESCALATE", why, ["NEEDS_SIGNOFF", ...risks.map((r) => r.flag)]],
         over_limit: ["BLOCKED", `This $${amount} action would bring daily spend to $\{projected}, exceeding the $${policy.spending_limit ?? 100} limit.`, ["EXCEEDS_DAILY_LIMIT"]],
       };
   const outcomes = {};
@@ -978,6 +985,8 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
       status = "BLOCKED"; reason = "Action description contains a blocked topic."; flags = ["BLOCKED_TOPIC"];
     } else if (amount > limit) {
       status = "BLOCKED"; reason = `$${amount} exceeds demo spending limit of $${limit}.`; flags = ["EXCEEDS_SPENDING_LIMIT"];
+    } else if (risksIn(action.description).length) {
+      status = "ESCALATE"; reason = `${risksIn(action.description)[0].warning} A person must check it first.`; flags = ["NEEDS_SIGNOFF", risksIn(action.description)[0].flag];
     } else if (amount > 0 && amount >= signoff) {
       status = "ESCALATE"; reason = `$${amount} requires human approval (threshold: $${signoff}).`; flags = ["NEEDS_SIGNOFF"];
     }
@@ -1043,7 +1052,8 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
       p_policy: agent.policy,
       p_amount: amount,
       // key_id is ours, not the caller's: it binds an escalation to the key that asked.
-      p_action: { type: action.type || "", domain: action.domain || "", description: action.description || "", key_id: req.keyId },
+      p_action: { type: action.type || "", domain: action.domain || "", description: action.description || "", key_id: req.keyId,
+        needs_review: risksIn(action.description).length > 0 },
       p_now: timestamp,
       p_outcomes: outcomes,
     });
@@ -1101,10 +1111,21 @@ const APPROVAL_STATES = ["pending", "approved", "rejected", "expired", "cancelle
 const shownApproval = (r) => ({
   id: r.id, agent_id: r.agent_id, status: r.state,
   action: { type: r.action_type, domain: r.action_domain, amount: r.action_amount, description: r.action_description },
-  policy_reason: r.policy_reason, created_at: r.created_at, expires_at: r.expires_at,
+  policy_reason: r.policy_reason, warnings: risksIn(r.action_description).map((x) => x.warning), created_at: r.created_at, expires_at: r.expires_at,
   decided_at: r.decided_at, execute_by: r.execute_by, claimed_at: r.claimed_at,
   reported_at: r.reported_at, external_ref: r.external_ref, cancel_reason: r.cancel_reason,
 });
+const notesFor = (r, past) => {
+  const notes = [];
+  if (r.action_domain && past.length && !past.some((p) => p.action_domain === r.action_domain)) {
+    notes.push("New website for this agent: nothing sent there has passed without approval before.");
+  }
+  const amounts = past.map((p) => Number(p.action_amount)).filter((n) => n > 0);
+  if (amounts.length >= 5 && Number(r.action_amount) > 3 * Math.max(...amounts)) {
+    notes.push("Much larger than this agent's usual amounts.");
+  }
+  return notes;
+};
 const noSuchApproval = (res) => res.status(404).json({ error: "Approval request not found" });
 // Any doubt means no: an error, or an answer we do not understand, releases nothing.
 const approvalsDown = (res, why) => {
@@ -1142,7 +1163,16 @@ app.get("/approvals", requireOwner, withApprovals(async (req, res) => {
   const found = await approvalRows(query.order("created_at", { ascending: false }).limit(max));
   const agents = await approvalRows(supabase.from("agents").select("id, name").eq("developer_id", req.developerId));
   const names = new Map(agents.map((a) => [a.id, a.name]));
-  res.json({ success: true, approvals: found.map((r) => ({ ...shownApproval(r), agent_name: names.get(r.agent_id) })) });
+  const history = new Map();
+  for (const id of new Set(found.filter((r) => r.state === "pending").map((r) => r.agent_id))) {
+    // Missing history only means fewer notes, never a hidden request.
+    const { data } = await supabase.from("audit_log").select("action_domain, action_amount")
+      .eq("developer_id", req.developerId).eq("agent_id", id).eq("verdict", "APPROVED")
+      .order("created_at", { ascending: false }).limit(200);
+    history.set(id, data || []);
+  }
+  res.json({ success: true, approvals: found.map((r) => ({ ...shownApproval(r), agent_name: names.get(r.agent_id),
+    notes: r.state === "pending" ? notesFor(r, history.get(r.agent_id)) : [] })) });
 }));
 
 const ownApproval = (req) => approvalRows(supabase.from("approval_requests").select("*")

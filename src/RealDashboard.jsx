@@ -339,6 +339,9 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
               <div><span style={{ color:C.textDim }}>Spending limit: </span>${form.spending_limit}</div>
             </div>
           </div>
+          <div role="note" style={{ fontSize:12, color:C.text, lineHeight:1.7, border:`1px solid ${C.gold}`, borderRadius:6, padding:"10px 14px", marginBottom:16 }}>
+            <b>Check your agent before you use it.</b> Test its code, instructions and rules yourself, and again after any change. AIVIL checks only what the agent tells it, and it can miss mistakes. Start with a low spending limit.
+          </div>
           <div style={{ background:"rgba(201,168,76,0.06)", border:`1px solid ${C.gold}44`, borderRadius:8, padding:16, marginBottom:16 }}>
             <div style={{ fontSize:11, color:C.gold, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:10 }}>⚠ POLICY RESPONSIBILITY NOTICE</div>
             <div style={{ fontSize:11, color:C.textMid, lineHeight:1.9 }}>
@@ -870,6 +873,7 @@ const APPROVAL_LABELS = {
 // Needs the account's email and password, never an API key. The session token is
 // held only in this component.
 function ApprovalsScreen() {
+  const [read, setRead] = useState({}); // requests whose warnings were ticked
   const account = useContext(DashboardAccount);
   const [token, setToken] = useState("");
   const [email, setEmail] = useState("");
@@ -942,9 +946,21 @@ function ApprovalsScreen() {
             <div style={{ color:C.text, wordBreak:"break-word", maxHeight:80, overflow:"auto" }}>{value}</div>
           </div>
         ))}
+        {a.warnings?.length > 0 && (
+          <div role="alert" style={{ border:`1px solid ${C.red}`, borderRadius:6, padding:"8px 12px", marginTop:8, fontSize:12, color:C.text, lineHeight:1.6 }}>
+            {a.warnings.map(w => <div key={w}>⚠ {w}</div>)}
+            {a.status === "pending" && (
+              <label style={{ display:"flex", gap:8, alignItems:"flex-start", marginTop:8, cursor:"pointer" }}>
+                <input type="checkbox" checked={!!read[a.id]} onChange={e=>setRead(r=>({ ...r, [a.id]:e.target.checked }))}/>
+                <span>I read the warnings and the description, and I approve this action at my own responsibility.</span>
+              </label>
+            )}
+          </div>
+        )}
+        {a.notes?.map(n => <div key={n} style={{ fontSize:11, color:C.gold, marginTop:6, ...mono }}>{n}</div>)}
         {(a.status === "pending" || a.status === "approved") && (
           <div style={{ display:"flex", gap:8, marginTop:10 }}>
-            {a.status === "pending" && <button disabled={busy} onClick={()=>decide(a, "approve")} style={{ ...button, color:C.green, border:`1px solid ${C.green}55` }}>APPROVE</button>}
+            {a.status === "pending" && <button disabled={busy || (a.warnings?.length > 0 && !read[a.id])} onClick={()=>decide(a, "approve")} style={{ ...button, color:C.green, border:`1px solid ${C.green}55` }}>APPROVE</button>}
             <button disabled={busy} onClick={()=>decide(a, "reject")} style={{ ...button, color:C.red }}>{a.status === "pending" ? "REJECT" : "WITHDRAW"}</button>
           </div>
         )}
