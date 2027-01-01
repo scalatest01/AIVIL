@@ -5,6 +5,9 @@ const { Resend } = require("resend");
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
 const resend = new Resend(process.env.RESEND_API_KEY);
 
+// Domains are whatever the agent sent, so they never go into the email as markup.
+const escapeHtml = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 const sendDailySummary = async () => {
   console.log("Running daily summary...");
 
@@ -15,9 +18,10 @@ const sendDailySummary = async () => {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  const { data: developers } = await supabase
+  const { data: developers, error: developersError } = await supabase
     .from("developers")
     .select("id, email, name");
+  if (developersError) throw new Error(`Could not read accounts: ${developersError.message}`);
 
   if (!developers?.length) {
     console.log("No developers found");
@@ -25,22 +29,28 @@ const sendDailySummary = async () => {
   }
 
   for (const dev of developers) {
-    const { data: logs } = await supabase
+    const { data: logs, error: logsError } = await supabase
       .from("audit_log")
       .select("verdict, action_amount, action_domain, agent_id, created_at")
       .eq("developer_id", dev.id)
       .gte("created_at", yesterday.toISOString())
-      .lte("created_at", today.toISOString());
+      .lt("created_at", today.toISOString());
+
+    if (logsError) {
+      console.error(`Could not read the log for account ${dev.id}: ${logsError.message}`);
+      continue;
+    }
 
     if (!logs?.length) {
-      console.log(`No activity for ${dev.email} — skipping`);
+      console.log(`No activity for account ${dev.id}, skipping`);
       continue;
     }
 
     const approved = logs.filter(l => l.verdict === "APPROVED").length;
     const blocked = logs.filter(l => l.verdict === "BLOCKED").length;
     const escalated = logs.filter(l => l.verdict === "ESCALATE").length;
-    const totalSpent = logs.reduce((sum, l) => sum + parseFloat(l.action_amount || 0), 0);
+    // Blocked and waiting amounts were not spent.
+    const approvedAmount = logs.filter(l => l.verdict === "APPROVED").reduce((sum, l) => sum + parseFloat(l.action_amount || 0), 0);
 
     const blockedReasons = {};
     logs.filter(l => l.verdict === "BLOCKED").forEach(l => {
@@ -56,7 +66,7 @@ const sendDailySummary = async () => {
 
     const approvalRate = Math.round((approved / logs.length) * 100);
 
-    await resend.emails.send({
+    const { error: sendError } = await resend.emails.send({
       from: process.env.EMAIL_FROM || "AIVIL <noreply@aivildev.com>",
       to: dev.email,
       subject: `Your AI agents yesterday — ${logs.length} decisions, ${approvalRate}% approved`,
@@ -75,8 +85,8 @@ const sendDailySummary = async () => {
               <div style="font-size:10px;color:#3d5070;letter-spacing:2px;margin-top:4px;">TOTAL DECISIONS</div>
             </div>
             <div style="background:#0a0e18;border:1px solid #151f30;border-radius:6px;padding:16px;text-align:center;">
-              <div style="font-size:32px;color:#c9a84c;font-weight:300;">$${totalSpent.toFixed(2)}</div>
-              <div style="font-size:10px;color:#3d5070;letter-spacing:2px;margin-top:4px;">TOTAL SPENT</div>
+              <div style="font-size:32px;color:#c9a84c;font-weight:300;">$${approvedAmount.toFixed(2)}</div>
+              <div style="font-size:10px;color:#3d5070;letter-spacing:2px;margin-top:4px;">APPROVED AMOUNT</div>
             </div>
           </div>
 
@@ -97,7 +107,7 @@ const sendDailySummary = async () => {
           ${blocked > 0 ? `
           <div style="background:#0a0e18;border:1px solid #ff4d6a33;border-radius:6px;padding:16px;margin-bottom:24px;">
             <div style="font-size:10px;color:#ff4d6a;letter-spacing:2px;margin-bottom:8px;">TOP BLOCKED</div>
-            <div style="font-size:12px;color:#7a90b8;">${topBlocked}</div>
+            <div style="font-size:12px;color:#7a90b8;">${escapeHtml(topBlocked)}</div>
           </div>
           ` : ""}
 
@@ -113,7 +123,8 @@ const sendDailySummary = async () => {
       `,
     });
 
-    console.log(`Daily summary sent to ${dev.email}`);
+    if (sendError) console.error(`Daily summary NOT sent to account ${dev.id}: ${sendError.message}`);
+    else console.log(`Daily summary sent to account ${dev.id}`);
   }
 
   console.log("Daily summary complete");
