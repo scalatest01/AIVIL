@@ -873,7 +873,8 @@ const APPROVAL_LABELS = {
 // Needs the account's email and password, never an API key. The session token is
 // held only in this component.
 function ApprovalsScreen() {
-  const [read, setRead] = useState({}); // requests whose warnings were ticked
+  const [warned, setWarned] = useState(null); // the risky request whose popup is open
+  const [ticked, setTicked] = useState(false);
   const account = useContext(DashboardAccount);
   const [token, setToken] = useState("");
   const [email, setEmail] = useState("");
@@ -911,10 +912,13 @@ function ApprovalsScreen() {
     await load(data.token);
   });
 
-  const decide = (request, verb) => run(async () => {
+  const decide = (request, verb, confirmed) => run(async () => {
     if (verb === "approve") {
       if (!password) return setError("Enter your password to approve.");
-      if (!window.confirm(`Approve $${request.action.amount} for ${plain(request.agent_name || request.agent_id)}? It can then be used once.`)) return;
+      // A warned request is confirmed in its own popup, with the tick box.
+      if (request.warnings?.length && !confirmed) { setTicked(false); return setWarned(request); }
+      setWarned(null);
+      if (!confirmed && !window.confirm(`Approve $${request.action.amount} for ${plain(request.agent_name || request.agent_id)}? It can then be used once.`)) return;
     }
     const data = await api("POST", `/approvals/${request.id}/${verb}`, verb === "approve" ? { password } : {}, token);
     setPassword("");
@@ -949,18 +953,12 @@ function ApprovalsScreen() {
         {a.warnings?.length > 0 && (
           <div role="alert" style={{ border:`1px solid ${C.red}`, borderRadius:6, padding:"8px 12px", marginTop:8, fontSize:12, color:C.text, lineHeight:1.6 }}>
             {a.warnings.map(w => <div key={w}>⚠ {w}</div>)}
-            {a.status === "pending" && (
-              <label style={{ display:"flex", gap:8, alignItems:"flex-start", marginTop:8, cursor:"pointer" }}>
-                <input type="checkbox" checked={!!read[a.id]} onChange={e=>setRead(r=>({ ...r, [a.id]:e.target.checked }))}/>
-                <span>I read the warnings and the description, and I approve this action at my own responsibility.</span>
-              </label>
-            )}
           </div>
         )}
         {a.notes?.map(n => <div key={n} style={{ fontSize:11, color:C.gold, marginTop:6, ...mono }}>{n}</div>)}
         {(a.status === "pending" || a.status === "approved") && (
           <div style={{ display:"flex", gap:8, marginTop:10 }}>
-            {a.status === "pending" && <button disabled={busy || (a.warnings?.length > 0 && !read[a.id])} onClick={()=>decide(a, "approve")} style={{ ...button, color:C.green, border:`1px solid ${C.green}55` }}>APPROVE</button>}
+            {a.status === "pending" && <button disabled={busy} onClick={()=>decide(a, "approve")} style={{ ...button, color:C.green, border:`1px solid ${C.green}55` }}>APPROVE</button>}
             <button disabled={busy} onClick={()=>decide(a, "reject")} style={{ ...button, color:C.red }}>{a.status === "pending" ? "REJECT" : "WITHDRAW"}</button>
           </div>
         )}
@@ -994,6 +992,24 @@ function ApprovalsScreen() {
           {pending.map(card)}
           {approvals.length > pending.length && <div style={{ fontSize:11, color:C.textDim, letterSpacing:2, margin:"20px 0 10px", ...mono }}>HISTORY</div>}
           {approvals.filter(a => a.status !== "pending").map(card)}
+        </div>
+      )}
+      {token && warned && (
+        <div onKeyDown={e=>e.key==="Escape"&&setWarned(null)} style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.75)", zIndex:1000, display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
+          <div role="alertdialog" aria-modal="true" aria-label="Warning before you approve" style={{ background:C.card, border:`1px solid ${C.red}`, borderRadius:10, padding:22, width:"100%", maxWidth:460, maxHeight:"100%", overflow:"auto", color:C.text, fontSize:13, lineHeight:1.6 }}>
+            <div style={{ fontSize:17, color:C.red, marginBottom:10 }}>⚠ Check this before you approve</div>
+            {warned.warnings.map(w => <div key={w}>{w}</div>)}
+            <div style={{ background:C.bg, border:`1px solid ${C.border}`, borderRadius:4, padding:"8px 12px", margin:"12px 0", maxHeight:160, overflow:"auto", wordBreak:"break-word", fontSize:12, ...mono }}>{plain(warned.action.description)}</div>
+            <div style={{ fontSize:11, color:C.textDim, marginBottom:12, ...mono }}>{plain(warned.agent_name)} · ${warned.action.amount} · {plain(warned.action.domain) || "no domain"}</div>
+            <label style={{ display:"flex", gap:8, alignItems:"flex-start", cursor:"pointer", marginBottom:16 }}>
+              <input type="checkbox" autoFocus checked={ticked} onChange={e=>setTicked(e.target.checked)}/>
+              <span>I read the warning and the text above, and I approve this action at my own responsibility.</span>
+            </label>
+            <div style={{ display:"flex", gap:8, justifyContent:"flex-end" }}>
+              <button onClick={()=>setWarned(null)} style={button}>CANCEL</button>
+              <button disabled={busy || !ticked} onClick={()=>decide(warned, "approve", true)} style={{ ...button, color:C.green, border:`1px solid ${C.green}55`, opacity:ticked ? 1 : 0.4 }}>APPROVE ANYWAY</button>
+            </div>
+          </div>
         </div>
       )}
     </div>
