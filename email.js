@@ -38,4 +38,23 @@ function sendRogueAlert(to, agentName, agentId) {
   );
 }
 
-module.exports = { sendRogueAlert };
+// One notice per account in ten minutes: an agent that keeps asking must not fill
+// the owner's inbox or use up the mail quota. Kept in memory, so a restart forgets.
+// Nothing the agent wrote goes into the message, only the owner's name for it.
+const APPROVAL_GAP_MS = 10 * 60 * 1000;
+const lastApprovalNotice = new Map();
+
+function sendApprovalNotice(accountId, to, agentName, amount) {
+  const now = Date.now();
+  if (now - (lastApprovalNotice.get(accountId) || 0) < APPROVAL_GAP_MS) return Promise.resolve(false);
+  lastApprovalNotice.set(accountId, now);
+  return send(
+    to,
+    "AIVIL: an action is waiting for your approval",
+    `<p>Your agent <strong>${escapeHtml(agentName)}</strong> asked to do something that needs your approval (amount: $${escapeHtml(amount)}).</p>
+     <p><a href="${SITE}/app">Open your dashboard</a> and choose Approvals. The request expires if nobody decides.</p>
+     <p>You get at most one of these emails every ten minutes, so check Approvals for others.</p>`
+  );
+}
+
+module.exports = { sendRogueAlert, sendApprovalNotice };

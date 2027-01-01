@@ -1,0 +1,35 @@
+{
+  "name": "Ask AIVIL before acting",
+  "nodes": [
+    { "id": "aivil-1", "name": "Start", "type": "n8n-nodes-base.manualTrigger", "typeVersion": 1, "position": [0, 0], "parameters": {} },
+    { "id": "aivil-2", "name": "Ask AIVIL", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [220, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.aivildev.com/agents/AGT-XXXXXXXX/audit",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"action\":{\"type\":\"purchase\",\"amount\":30,\"domain\":\"supplier.com\",\"description\":\"Towels\"}}",
+        "options": {}
+      } },
+    { "id": "aivil-3", "name": "Approved?", "type": "n8n-nodes-base.if", "typeVersion": 2.2, "position": [440, 0],
+      "parameters": {
+        "conditions": {
+          "options": { "version": 2, "leftValue": "", "caseSensitive": true, "typeValidation": "strict" },
+          "combinator": "and",
+          "conditions": [ { "id": "aivil-approved", "operator": { "type": "string", "operation": "equals" }, "leftValue": "={{ $json.verdict.status }}", "rightValue": "APPROVED" } ]
+        },
+        "options": {}
+      } },
+    { "id": "aivil-4", "name": "Do the action here", "type": "n8n-nodes-base.noOp", "typeVersion": 1, "position": [660, -100], "parameters": {} },
+    { "id": "aivil-5", "name": "Not approved - stop", "type": "n8n-nodes-base.noOp", "typeVersion": 1, "position": [660, 100], "parameters": {} }
+  ],
+  "connections": {
+    "Start": { "main": [[{ "node": "Ask AIVIL", "type": "main", "index": 0 }]] },
+    "Ask AIVIL": { "main": [[{ "node": "Approved?", "type": "main", "index": 0 }]] },
+    "Approved?": { "main": [[{ "node": "Do the action here", "type": "main", "index": 0 }], [{ "node": "Not approved - stop", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false
+}

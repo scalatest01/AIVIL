@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useContext, createContext } from "react";
 import { InfoLinks } from "./InfoPages";
 import { SWITCH, forgetDashboardKey, rememberKey, storedKey } from "./dashboardSession";
+import ConnectAgent from "./ConnectAgent";
 
 const API = "https://api.aivildev.com";
 const DEMO_KEY = "aivil_demo";
@@ -148,6 +149,13 @@ function RogueAlert({ agents, onReview }) {
 }
 
 // ─── CREATE AGENT FORM ────────────────────────────────────────────────────────
+// Starting points for the rules. Every number can be changed afterwards.
+const PRESETS = [
+  { label:"Purchasing", hint:"Up to $500 a day, a person approves from $100", rules:{ spending_limit:500, requires_human_signoff_over:100, blocked_topics:["gambling","adult"], allowed_topics:[] } },
+  { label:"Ask me before any spending", hint:"A person approves every amount above zero, up to $100 a day", rules:{ spending_limit:100, requires_human_signoff_over:0.01, blocked_topics:["gambling","adult"], allowed_topics:[] } },
+  { label:"No spending at all", hint:"Any amount above zero is refused", rules:{ spending_limit:0, requires_human_signoff_over:0, blocked_topics:["gambling","adult"], allowed_topics:[] } },
+];
+
 function CreateAgentForm({ apiKey, onCreated, onCancel }) {
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -291,6 +299,13 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
 
       {step===3 && (
         <div style={{ animation:"fadeUp 0.3s ease" }}>
+          <div style={{ fontSize:11, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:6 }}>START FROM</div>
+          <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:16 }}>
+            {PRESETS.map(p=>(
+              <button key={p.label} type="button" onClick={()=>setForm(f=>({ ...f, ...p.rules }))} title={p.hint}
+                style={{ background:"transparent", border:`1px solid ${C.gold}44`, borderRadius:4, color:C.gold, padding:"8px 12px", cursor:"pointer", fontSize:11, fontFamily:"'JetBrains Mono',monospace" }}>{p.label}</button>
+            ))}
+          </div>
           {inp("spending_limit","SPENDING LIMIT (USD)","number")}
           {inp("requires_human_signoff_over","HUMAN SIGNOFF FROM (USD)","number")}
           <div style={{ marginBottom:14 }}>
@@ -981,7 +996,7 @@ function AgentsScreen({ agents, apiKey, onRefresh, setActive }) {
   const [confirmRetire, setConfirmRetire] = useState(null); // agent object to retire
 
   const handleCreated = (agent) => {
-    setNewAgent(agent); setCreating(false); onRefresh();
+    setNewAgent({ agent, fresh:true }); setCreating(false); onRefresh();
   };
 
   const handleAction = async (agentId, action, reason="") => {
@@ -992,20 +1007,8 @@ function AgentsScreen({ agents, apiKey, onRefresh, setActive }) {
     await onRefresh(); setActionLoading("");
   };
 
-  if(newAgent) return (
-    <div style={{ animation:"fadeUp 0.3s ease" }}>
-      <div style={{ background:C.card, border:`1px solid ${C.gold}44`, borderRadius:10, padding:28, maxWidth:520 }}>
-        <div style={{ fontSize:24, marginBottom:8 }}>🎉</div>
-        <div style={{ fontFamily:"'Playfair Display',serif", fontSize:22, color:C.green, marginBottom:4 }}>Agent Created</div>
-        <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", marginBottom:20 }}>{newAgent.name} · {newAgent.id}</div>
-        <div style={{ fontSize:11, color:C.textMid, lineHeight:1.8, marginBottom:16 }}>
-          Next: open the agent list, press KEYS next to this agent and create its agent key. Give the agent that key, never your admin key.
-        </div>
-        <button onClick={()=>setNewAgent(null)} style={{ background:C.gold, border:"none", borderRadius:4, color:C.bg, padding:"10px 20px", cursor:"pointer", fontSize:11, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", fontWeight:700 }}>
-          VIEW ALL AGENTS →
-        </button>
-      </div>
-    </div>
+  if(newAgent && apiKey !== DEMO_KEY) return (
+    <ConnectAgent agent={newAgent.agent} createKey={newAgent.fresh} apiKey={apiKey} api={api} colors={C} onDone={()=>setNewAgent(null)} onApprovals={()=>setActive("approvals")}/>
   );
 
   if(creating) return <CreateAgentForm apiKey={apiKey} onCreated={handleCreated} onCancel={()=>setCreating(false)}/>;
@@ -1041,6 +1044,9 @@ function AgentsScreen({ agents, apiKey, onRefresh, setActive }) {
                   <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>{agent.id} · {agent.role} · {agent.owner}</div>
                 </div>
                 <div className="dash-agent-actions" style={{ display:"flex", gap:6 }}>
+                  {apiKey !== DEMO_KEY && agent.status !== "retired" && (
+                    <button onClick={()=>setNewAgent({ agent, fresh:false })} style={{ background:"transparent", border:`1px solid ${C.gold}44`, borderRadius:4, color:C.gold, padding:"6px 12px", cursor:"pointer", fontSize:11, letterSpacing:1, fontFamily:"'JetBrains Mono',monospace" }}>CONNECT</button>
+                  )}
                   {apiKey !== DEMO_KEY && (
                     <button onClick={()=>setKeysFor(agent)} style={{ background:"transparent", border:`1px solid ${C.border}`, borderRadius:4, color:C.textMid, padding:"6px 12px", cursor:"pointer", fontSize:11, letterSpacing:1, fontFamily:"'JetBrains Mono',monospace" }}>KEYS</button>
                   )}
