@@ -169,7 +169,7 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
     spending_limit:100,
     requires_human_signoff_over:50,
     allowed_topics:[], blocked_topics:[],
-    allowed_actions:[], max_requests_per_hour:200,
+    allowed_actions:[], allowed_domains:[], max_requests_per_hour:200,
   });
 
   const up = (k,v) => setForm(p=>({...p,[k]:v}));
@@ -202,6 +202,7 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
           allowed_topics:form.allowed_topics,
           blocked_topics:form.blocked_topics,
           allowed_actions:form.allowed_actions,
+          allowed_domains:form.allowed_domains,
           max_requests_per_hour:Number(form.max_requests_per_hour),
           enforcement_mode:form.enforcement_mode,
           rogue_detection:form.rogue_detection,
@@ -316,6 +317,13 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
             <div style={{ fontSize:11, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:6 }}>BLOCKED TOPICS</div>
             <TagInput value={form.blocked_topics} onChange={v=>up("blocked_topics",v)} color={C.red} placeholder="e.g. gambling, adult"/>
           </div>
+          {[["allowed_actions","ALLOWED ACTION TYPES","e.g. purchase, send_email"],["allowed_domains","ALLOWED WEBSITES","e.g. shop.com, *.supplier.com"]].map(([key, label, hint]) => (
+            <div key={key} style={{ marginBottom:14 }}>
+              <div style={{ fontSize:11, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", marginBottom:6 }}>{label}</div>
+              <TagInput value={form[key]} onChange={v=>up(key,v)} color={C.green} placeholder={hint}/>
+              <div style={{ fontSize:11, color:C.textDim, marginTop:4 }}>Empty means any. Anything else waits for your approval.</div>
+            </div>
+          ))}
           {inp("max_requests_per_hour","MAX REQUESTS / HOUR","number")}
           <div role="note" style={{ fontSize:11, color:C.text, lineHeight:1.6, border:`1px solid ${C.gold}`, borderRadius:6, padding:"8px 12px", marginBottom:10 }}>Max requests per hour is not currently enforced per agent.</div>
           <div style={{ display:"flex", gap:10, marginTop:8 }}>
@@ -493,6 +501,8 @@ function PolicyEditor({ agent, apiKey, onClose, onSaved }) {
     requires_human_signoff_over:  agent.policy?.requires_human_signoff_over  ?? 50,
     allowed_topics:               agent.policy?.allowed_topics               ?? [],
     blocked_topics:               agent.policy?.blocked_topics               ?? [],
+    allowed_actions:              agent.policy?.allowed_actions              ?? [],
+    allowed_domains:              agent.policy?.allowed_domains              ?? [],
     enforcement_mode:             agent.policy?.enforcement_mode             ?? "balanced",
     rogue_detection:              agent.policy?.rogue_detection              ?? "automatic",
     max_requests_per_hour:        agent.policy?.max_requests_per_hour        ?? 200,
@@ -618,6 +628,14 @@ function PolicyEditor({ agent, apiKey, onClose, onSaved }) {
             <div style={{ fontSize: 11, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 8 }}>ALLOWED TOPICS</div>
             <TagInput value={form.allowed_topics} onChange={v => up("allowed_topics", v)} color={C.green} placeholder="e.g. research, vendors, procurement"/>
           </div>
+
+          {[["allowed_actions", "ALLOWED ACTION TYPES", "e.g. purchase, send_email"], ["allowed_domains", "ALLOWED WEBSITES", "e.g. shop.com, *.supplier.com"]].map(([key, label, hint]) => (
+            <div key={key} style={{ marginBottom: 16 }}>
+              <div style={{ fontSize: 11, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 8 }}>{label}</div>
+              <TagInput value={form[key]} onChange={v => up(key, v)} color={C.green} placeholder={hint}/>
+              <div style={{ fontSize: 11, color: C.textDim, marginTop: 4 }}>Empty means any. Anything else waits for your approval.</div>
+            </div>
+          ))}
 
           {/* Blocked topics */}
           <div style={{ marginBottom: 20 }}>

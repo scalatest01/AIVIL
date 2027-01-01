@@ -103,7 +103,9 @@ const PAGES = {
       ["Enforcement", [
         "AIVIL checks only what it is asked about, using what the agent sends. It does not perform, intercept or confirm actions.",
         "Topic rules match words in the description, not meaning.",
-        "enforcement_mode, max_requests_per_hour and allowed_actions are stored but not enforced per agent.",
+        "enforcement_mode and max_requests_per_hour are stored but not enforced per agent.",
+        "An action type or website outside an agent's allowed lists waits for a person. Both are what the agent says they are.",
+        "An agent blocked 5 times in its last 20 requests cannot spend without a person. The trust score shown on the dashboard is a separate number that only falls.",
         "Agent signatures are optional. Any holder of a key can send a request, and signatures are not checked for replay.",
       ]],
       ["Records", [

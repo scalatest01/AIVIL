@@ -1,6 +1,7 @@
 require("dotenv").config();
 const { sendRogueAlert, sendApprovalNotice } = require("./email");
 const { risksIn } = require("./risks");
+const { outsideScope, poorRecord, RECENT } = require("./scope");
 
 const express = require("express");
 const cors    = require("cors");
@@ -247,6 +248,7 @@ const POLICY_FIELDS = {
   blocked_topics:              (v) => isList(v, isLabel),
   allowed_actions:             (v) => isList(v, isLabel),
   restricted_domains:          (v) => isList(v, isDomainPattern),
+  allowed_domains:             (v) => isList(v, isDomainPattern),
   enforcement_mode:            (v) => ["strict", "balanced", "permissive", "custom"].includes(v),
   rogue_detection:             (v) => ["automatic", "manual"].includes(v),
   max_requests_per_hour:       (v) => Number.isInteger(v) && v >= 0 && v <= 1e6,
@@ -267,7 +269,7 @@ const policyError = (policy) => {
 const storedPolicyUsable = (policy) =>
   isObject(policy) &&
   ["spending_limit", "requires_human_signoff_over"].every((f) => policy[f] === undefined || policy[f] === null || isMoney(policy[f])) &&
-  ["allowed_topics", "blocked_topics", "restricted_domains"].every(
+  ["allowed_topics", "blocked_topics", "restricted_domains", "allowed_actions", "allowed_domains"].every(
     (f) => policy[f] === undefined || policy[f] === null || (Array.isArray(policy[f]) && policy[f].every((x) => typeof x === "string")));
 
 // ─── WEBHOOK FIRE (must be before audit route) ────────────────────────────────
@@ -533,6 +535,7 @@ app.post("/agents", requireApiKey, async (req, res) => {
     blocked_topics: policy?.blocked_topics ?? [],
     restricted_domains: policy?.restricted_domains ?? ["*.gambling", "*.adult"],
     allowed_actions: policy?.allowed_actions ?? [],
+    allowed_domains: policy?.allowed_domains ?? [],
     enforcement_mode: policy?.enforcement_mode ?? "balanced",
     rogue_detection: policy?.rogue_detection ?? "automatic",
     max_requests_per_hour: policy?.max_requests_per_hour ?? 200,
@@ -907,24 +910,23 @@ const ruleBlock = (policy, action) => {
 };
 
 // Every outcome the database could choose, each with its own signature.
-const buildOutcomes = async (agent, action, amount, timestamp) => {
+const buildOutcomes = async (agent, action, amount, timestamp, held) => {
   const policy = agent.policy ?? {};
   const blocked = ruleBlock(policy, action);
   // At or above the threshold a person has to agree. "approved" is then not even
   // offered to the database, so an older record_audit cannot choose it: it fails,
   // nothing is recorded and the caller gets no verdict.
   const overThreshold = amount > 0 && amount >= (policy.requires_human_signoff_over ?? 50);
-  const risks = risksIn(action.description);
-  const needsSignoff = overThreshold || risks.length > 0;
+  const needsSignoff = overThreshold || held.length > 0;
   const why = [
-    ...risks.map((r) => r.warning),
-    ...(overThreshold || !risks.length ? [`$${amount} requires human approval (threshold: $${policy.requires_human_signoff_over ?? 50}).`] : ["A person must check it first."]),
+    ...held.map((r) => r.warning),
+    ...(overThreshold || !held.length ? [`$${amount} requires human approval (threshold: $${policy.requires_human_signoff_over ?? 50}).`] : ["A person must check it first."]),
   ].join(" ");
   const choices = blocked
     ? { blocked: ["BLOCKED", blocked.reason, [blocked.flag]] }
     : {
         ...(!needsSignoff && { approved: ["APPROVED", "All policy checks passed.", []] }),
-        escalate:   ["ESCALATE", why, ["NEEDS_SIGNOFF", ...risks.map((r) => r.flag)]],
+        escalate:   ["ESCALATE", why, ["NEEDS_SIGNOFF", ...held.map((r) => r.flag)]],
         over_limit: ["BLOCKED", `This $${amount} action would bring daily spend to $\{projected}, exceeding the $${policy.spending_limit ?? 100} limit.`, ["EXCEEDS_DAILY_LIMIT"]],
       };
   const outcomes = {};
@@ -1045,7 +1047,16 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
     }
 
     const timestamp = new Date().toISOString();
-    const outcomes = await buildOutcomes(agent, action, amount, timestamp);
+    // Everything besides the amount that makes this wait for a person.
+    const usable = storedPolicyUsable(agent.policy ?? {});
+    const held = [...risksIn(action.description), ...(usable ? outsideScope(agent.policy ?? {}, action, amount, domainMatches) : [])];
+    if (amount > 0) {
+      const { data: past } = must(await supabase.from("audit_log").select("verdict")
+        .eq("developer_id", req.developerId).eq("agent_id", agent.id)
+        .order("created_at", { ascending: false }).limit(RECENT));
+      held.push(...poorRecord((past || []).map((p) => p.verdict)));
+    }
+    const outcomes = await buildOutcomes(agent, action, amount, timestamp, held);
     const { data, error } = await supabase.rpc("record_audit", {
       p_developer_id: req.developerId,
       p_agent_id: agent.id,
@@ -1053,7 +1064,7 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
       p_amount: amount,
       // key_id is ours, not the caller's: it binds an escalation to the key that asked.
       p_action: { type: action.type || "", domain: action.domain || "", description: action.description || "", key_id: req.keyId,
-        needs_review: risksIn(action.description).length > 0 },
+        needs_review: held.length > 0 },
       p_now: timestamp,
       p_outcomes: outcomes,
     });
