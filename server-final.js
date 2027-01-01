@@ -1,7 +1,7 @@
 require("dotenv").config();
 const { sendRogueAlert, sendApprovalNotice } = require("./email");
 const { risksIn } = require("./risks");
-const { outsideScope, poorRecord, RECENT } = require("./scope");
+const { outsideScope, lowScore, extremeAct } = require("./scope");
 
 const express = require("express");
 const cors    = require("cors");
@@ -1050,12 +1050,7 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
     // Everything besides the amount that makes this wait for a person.
     const usable = storedPolicyUsable(agent.policy ?? {});
     const held = [...risksIn(action.description), ...(usable ? outsideScope(agent.policy ?? {}, action, amount, domainMatches) : [])];
-    if (amount > 0) {
-      const { data: past } = must(await supabase.from("audit_log").select("verdict")
-        .eq("developer_id", req.developerId).eq("agent_id", agent.id)
-        .order("created_at", { ascending: false }).limit(RECENT));
-      held.push(...poorRecord((past || []).map((p) => p.verdict)));
-    }
+    held.push(...lowScore(agent.trust_score ?? 70, amount));
     const outcomes = await buildOutcomes(agent, action, amount, timestamp, held);
     const { data, error } = await supabase.rpc("record_audit", {
       p_developer_id: req.developerId,
@@ -1064,7 +1059,7 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
       p_amount: amount,
       // key_id is ours, not the caller's: it binds an escalation to the key that asked.
       p_action: { type: action.type || "", domain: action.domain || "", description: action.description || "", key_id: req.keyId,
-        needs_review: held.length > 0 },
+        needs_review: held.length > 0, extreme: extremeAct(action.description) },
       p_now: timestamp,
       p_outcomes: outcomes,
     });

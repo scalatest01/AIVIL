@@ -679,7 +679,7 @@ console.log(verdict.agent_registry)
               <li><b>Compliance:</b> AIVIL holds no certification and does not make you compliant with the EU AI Act, GDPR or any other law.</li>
             </ul>
             <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:24 }}>
-              AIVIL lowers an agent's trust score when its actions are blocked. With <code>rogue_detection: "automatic"</code> (the default), an agent that crosses the threshold is suspended. With <code>"manual"</code>, it is not suspended and <b>no alert is sent</b>: you have to check the dashboard yourself.
+              Every agent has a credit score from 0 to 100, starting at 70. A block costs 5 and a rejected request 3. An approved payment earns 1, three times a day at most, and so does a person's approval. The ranks are Trusted (80+), Good standing (60+), Warning (40+), Restricted (20+: every payment needs a person) and suspension below 20. A high score never overrides your rules. With <code>rogue_detection: "automatic"</code> (the default), a block that leaves the score below 20, or an extreme act such as piracy or impersonation, suspends the agent at once. With <code>"manual"</code>, it is not suspended and <b>no alert is sent</b>: you have to check the dashboard yourself.
             </p>
 
             <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr 1fr", gap:8, marginBottom:24 }}>

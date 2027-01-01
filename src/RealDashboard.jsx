@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useContext, createContext } from "react";
 import { InfoLinks } from "./InfoPages";
 import { SWITCH, forgetDashboardKey, rememberKey, storedKey } from "./dashboardSession";
 import ConnectAgent from "./ConnectAgent";
+import { rankOf } from "./rank";
 
 const API = "https://api.aivildev.com";
 const DEMO_KEY = "aivil_demo";
@@ -55,17 +56,10 @@ const send = async (path, body, key) => {
 
 // ─── ROGUE DETECTION ─────────────────────────────────────────────────────────
 const getRogueColor = (score) => {
-  if (score >= 91) return C.red;
-  if (score >= 61) return "#ff8c00";
-  if (score >= 31) return C.amber;
+  if (score > 80) return C.red;
+  if (score > 60) return "#ff8c00";
+  if (score > 40) return C.amber;
   return C.green;
-};
-
-const getRogueLabel = (score) => {
-  if (score >= 91) return "SUSPENDED";
-  if (score >= 61) return "SUSPICIOUS";
-  if (score >= 31) return "WATCHING";
-  return "NORMAL";
 };
 
 // ─── UTILITIES ───────────────────────────────────────────────────────────────
@@ -128,7 +122,7 @@ const TagInput = ({ value=[], onChange, color=C.green, placeholder="" }) => {
 
 // ─── ROGUE ALERT BANNER ───────────────────────────────────────────────────────
 function RogueAlert({ agents, onReview }) {
-  const rogues = agents.filter(a => a.status === "suspended" && trustOf(a) <= 9);
+  const rogues = agents.filter(a => a.status === "suspended" && trustOf(a) < 20);
   if(rogues.length === 0) return null;
   return (
     <div style={{ background:"rgba(255,59,92,0.08)", border:`1px solid ${C.red}44`, borderRadius:8, padding:"14px 20px", marginBottom:20, display:"flex", alignItems:"center", justifyContent:"space-between" }}>
@@ -1089,6 +1083,7 @@ function AgentsScreen({ agents, apiKey, onRefresh, setActive }) {
                   <div className="dash-agent-name" style={{ display:"flex", alignItems:"center", gap:10, marginBottom:4 }}>
                     <span style={{ fontFamily:"'Playfair Display',serif", fontSize:18, color:C.text }}>{agent.name}</span>
                     <Badge label={agent.status?.toUpperCase()} color={agent.status==="active"?C.green:agent.status==="suspended"?C.red:C.amber}/>
+                    <Badge label={`CREDIT ${trustOf(agent)} · ${rankOf(trustOf(agent)).toUpperCase()}`} color={getRogueColor(100-trustOf(agent))}/>
                     {agent.status==="suspended" && <Badge label="HUMAN REVIEW REQUIRED" color={C.red}/>}
                   </div>
                   <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>{agent.id} · {agent.role} · {agent.owner}</div>
@@ -1284,7 +1279,7 @@ function SecurityScreen({ agents, auditLogs, apiKey, onRefresh }) {
                 <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>Approved: {agent.approved_count||0}</div>
                 <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>Blocked: {agent.blocked_count||0}</div>
               </div>
-              <Badge label={getRogueLabel(100-trustOf(agent))} color={getRogueColor(100-trustOf(agent))}/>
+              <Badge label={rankOf(trustOf(agent)).toUpperCase()} color={getRogueColor(100-trustOf(agent))}/>
             </div>
           </div>
         ))}

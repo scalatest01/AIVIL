@@ -40,7 +40,7 @@ const FEATURES = [
   { icon: "⊟", label: "Policy Engine", desc: "Spending limits, restricted domains, topic filters." },
   { icon: "◈", label: "Financial Passport", desc: "Approvals stop at your daily limit for the spend your agent reports." },
   { icon: "⊠", label: "Audit Trail", desc: "Append-only decision log. Verdicts carry a server signature." },
-  { icon: "◉", label: "Trust Score", desc: "0-100 score that drops when an agent's requests are blocked." },
+  { icon: "◉", label: "Trust Score", desc: "0-100 credit score that rises and falls with an agent's conduct and decides its rank." },
   { icon: "⊞", label: "Life Record", desc: "Registration to retirement. Retiring keeps the history." },
 ];
 

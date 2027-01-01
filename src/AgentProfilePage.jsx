@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { InfoLinks } from "./InfoPages";
+import { rankOf } from "./rank";
 
 const API = "https://api.aivildev.com";
 
@@ -140,6 +141,7 @@ export default function AgentProfilePage() {
                 <div style={{ flex:1 }}>
                   <div style={{ display:"flex", alignItems:"center", gap:12, marginBottom:6 }}>
                     <h1 style={{ fontFamily:"'Playfair Display',serif", fontSize:32, color:C.text, fontWeight:400 }}>{agent.name}</h1>
+                    <span style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>CREDIT {agent.trust_score ?? 70} · {rankOf(agent.trust_score ?? 70).toUpperCase()}</span>
                     <span style={{ fontSize:11, padding:"3px 10px", borderRadius:10, background:`${getStatusColor(agent.status)}11`, border:`1px solid ${getStatusColor(agent.status)}33`, color:getStatusColor(agent.status), fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>
                       {agent.status?.toUpperCase()}
                     </span>
