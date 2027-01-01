@@ -147,7 +147,7 @@ export default function DocsPage() {
               AIVIL is a policy check your agent asks before it acts. It does not block the action itself: your agent's code must obey the answer.
             </p>
             <div style={{ display:"flex", gap:10 }}>
-              <Badge label="v1.0.2" color={C.gold}/>
+              <Badge label="API v1.0.2" color={C.gold}/>
               <Badge label="MIT License" color={C.green}/>
               <Badge label="OPEN SOURCE" color={C.blue}/>
               <Badge label="MCP READY" color={C.purple}/>
