@@ -34,6 +34,7 @@ module.exports = [
       await h.page.getByRole("button", { name: tab, exact: true }).click();
       const other = await code.textContent();
       assert.ok(other.includes(id) && other.includes(key), tab);
+      if (tab === "Claude") assert.match(other, /claim it just before acting[\s\S]*proceed: true/);
     }
     await h.shot("connect");
 
