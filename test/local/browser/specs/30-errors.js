@@ -240,7 +240,7 @@ module.exports = [
     const posts = sent(h, "POST", /^\/agents$/);
     slow(h, "POST", /^\/agents$/);
     await issue.dblclick();
-    await see(h, "Agent Created", 10000);
+    await see(h, "Connect your agent", 10000);
     assert.equal(posts.length, 1);
     assert.equal((await h.rows("select count(*)::int n from agents"))[0].n, 1);
     assert.ok((await posts[0].allHeaders()).authorization.startsWith("Bearer aivil_"));

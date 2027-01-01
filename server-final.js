@@ -1,5 +1,5 @@
 require("dotenv").config();
-const { sendRogueAlert } = require("./email");
+const { sendRogueAlert, sendApprovalNotice } = require("./email");
 
 const express = require("express");
 const cors    = require("cors");
@@ -1061,7 +1061,10 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
     // Present when a person can now approve this action.
     const approval = status === "ESCALATE" && data.approval_id
       ? { approval_id: data.approval_id, approval: { status: "pending", expires_at: data.approval_expires_at } } : {};
-    if (approval.approval_id) fireWebhook(req.developerId, "approval.requested", { agent_id: agent.id, agent_name: agent.name, approval_id: data.approval_id, amount });
+    if (approval.approval_id) {
+      fireWebhook(req.developerId, "approval.requested", { agent_id: agent.id, agent_name: agent.name, approval_id: data.approval_id, amount });
+      if (req.developer?.email) sendApprovalNotice(req.developerId, req.developer.email, agent.name, amount);
+    }
 
     // ── Fire webhooks and alerts ──
     if (status === "BLOCKED") fireWebhook(req.developerId, "audit.blocked", { agent_id: agent.id, agent_name: agent.name, verdict: status, reason, flags, audit_id });

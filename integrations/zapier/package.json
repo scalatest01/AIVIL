@@ -1,0 +1,9 @@
+{
+  "name": "aivil-zapier",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AIVIL for Zapier: check an action before a Zap performs it",
+  "main": "index.js",
+  "engines": { "node": ">=22" },
+  "dependencies": { "zapier-platform-core": "19.4.0" }
+}

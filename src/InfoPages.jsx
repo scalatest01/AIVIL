@@ -45,7 +45,7 @@ const PAGES = {
         "Some of these companies are based in the United States, so data may be processed outside the European Union.",
       ]],
       ["Email we send", [
-        "Password links, alerts when an agent is suspended for repeated violations, and a summary of the previous day's activity.",
+        "Password links, a notice when an action is waiting for your approval, alerts when an agent is suspended for repeated violations, and a summary of the previous day's activity.",
       ]],
       ["Keeping and deleting", [
         "Account, agent and decision records are kept until you ask us to delete them or we close the service.",

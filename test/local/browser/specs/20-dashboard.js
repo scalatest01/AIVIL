@@ -141,7 +141,7 @@ module.exports = [
     await h.page.getByText("I accept full responsibility").click();
     await h.shot("22-create-review");
     await issue.click();
-    await see(h.page, "Agent Created");
+    await see(h.page, "Connect your agent");
     await h.shot("23-agent-created");
 
     const [agent] = (await h.server.call("GET", "/agents", { key: admin })).body.agents;
