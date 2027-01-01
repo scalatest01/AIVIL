@@ -303,5 +303,4 @@ Claude needs an **agent key** (never your admin key), which it passes to each AI
 
 ## License
 
-MIT — Free to use. If you run it as a hosted service, open source your changes.  
-Commercial license available: support@aivildev.com
+MIT — free to use, change and share. See [LICENSE](LICENSE).
