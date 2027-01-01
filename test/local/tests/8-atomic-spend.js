@@ -82,7 +82,7 @@ const flood = (amount, expected) => withAgent(async (s, spend) => {
 // Only a real server runs transactions side by side; PGlite has one connection.
 const control = process.env.AIVIL_TEST_PG ? [
   ["control: without FOR UPDATE the same flood overspends", withAgent(async (s, spend) => {
-    const sql = fs.readFileSync(path.join(ROOT, "migrations", "007_risk_review.sql"), "utf8");
+    const sql = fs.readFileSync(path.join(ROOT, "migrations", "008_remove_trust_score.sql"), "utf8");
     // record_audit's own lock: the file has others, in the approval functions.
     const fn = sql.replace(/\r\n/g, "\n");
     const block = fn.slice(fn.indexOf("-- BEGIN record_audit"), fn.indexOf("-- END record_audit"));
@@ -119,13 +119,21 @@ module.exports = [
     assert.equal(Number((await state(s)).agent.spent_today), 40);
   }, { spending_limit: 100, requires_human_signoff_over: 50 })],
   ["a suspended agent is blocked and rogue agents are still suspended", withAgent(async (s, spend) => {
-    await s.supabase.db.exec("update agents set trust_score = 11");
+    await s.supabase.db.exec("insert into audit_log (agent_id, developer_id, action_type, verdict, reason) select a.id, a.developer_id, 'purchase', 'BLOCKED', 'seeded' from agents a, generate_series(1,29)");
     const r = await spend(500);
     assert.equal(r.body.verdict.auto_suspended, true, r.text);
     assert.ok(r.body.verdict.flags.includes("AUTO_SUSPENDED_ROGUE"));
     assert.equal((await state(s)).agent.status, "suspended");
     assert.deepEqual((await spend(1)).body.verdict.flags, ["AGENT_NOT_ACTIVE"]);
-    assert.equal((await state(s)).logs.length, 1);
+    assert.equal((await state(s)).logs.length, 30);
+  })],
+  ["blocks before a reactivation do not count again, and no score is sent", withAgent(async (s, spend, { id }) => {
+    await s.supabase.db.exec("insert into audit_log (agent_id, developer_id, action_type, verdict, reason, created_at) select a.id, a.developer_id, 'purchase', 'BLOCKED', 'seeded', now() - interval '1 hour' from agents a, generate_series(1,29)");
+    await s.supabase.db.exec("insert into audit_log (agent_id, developer_id, action_type, verdict, reason, flags) select a.id, a.developer_id, 'REACTIVATE', 'APPROVED', 'seeded', array['MANUALLY_REACTIVATED'] from agents a");
+    const r = await spend(500);
+    assert.equal(r.body.verdict.auto_suspended ?? false, false, r.text);
+    assert.equal((await state(s)).agent.status, "active");
+    assert.doesNotMatch(r.text, /trust_score/);
   })],
   ["the database function refuses a bad amount or a changed policy", withAgent(async (s, spend, { id }) => {
     const [{ developer_id }] = await rows(s, "select developer_id from agents");
@@ -147,7 +155,7 @@ module.exports = [
   ["public roles cannot call the function", async () => {
     const s = await boot();
     try {
-      const sql = fs.readFileSync(path.join(ROOT, "migrations", "007_risk_review.sql"), "utf8");
+      const sql = fs.readFileSync(path.join(ROOT, "migrations", "008_remove_trust_score.sql"), "utf8");
       await s.supabase.db.exec(`do $$ declare r text; begin
         foreach r in array array['anon','authenticated','service_role'] loop
           if not exists (select 1 from pg_roles where rolname = r) then execute format('create role %I', r); end if;
@@ -172,7 +180,7 @@ module.exports = [
       return text.slice(text.indexOf("-- BEGIN record_audit"), text.indexOf("-- END record_audit"));
     };
     assert.ok(cut("schema.sql").includes("FOR UPDATE"));
-    assert.equal(cut("schema.sql"), cut("migrations/007_risk_review.sql"));
+    assert.equal(cut("schema.sql"), cut("migrations/008_remove_trust_score.sql"));
   }],
   ["an upgraded database without the migration refuses audits", withAgent(async (s, spend) => {
     await s.supabase.db.exec("drop function record_audit");

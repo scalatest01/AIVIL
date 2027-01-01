@@ -272,7 +272,7 @@ if (verdict.status === "BLOCKED") {
             <MCPTool name="aivil_report_execution" desc="Report executed or failed after a claim. Stored as the agent's word, not verified."/>
             <MCPTool name="aivil_get_or_create" desc="Find an existing agent by name or create it if it doesn't exist. Idempotent — safe to call every time."/>
             <MCPTool name="aivil_create_agent" desc="Register a new agent with an ID, DID and registration record."/>
-            <MCPTool name="aivil_get_agent" desc="Get agent status, trust score, DID, policy, and birth certificate hash."/>
+            <MCPTool name="aivil_get_agent" desc="Get agent status, DID, policy, and birth certificate hash."/>
             <MCPTool name="aivil_audit_log" desc="Get recent audit decisions — APPROVED, ESCALATE, BLOCKED history."/>
             <MCPTool name="aivil_verify_agent" desc="Look up any agent's public record. No API key needed."/>
             <MCPTool name="aivil_suspend_agent" desc="Suspend a rogue agent. AIVIL then answers BLOCKED to its audit requests."/>
@@ -308,7 +308,7 @@ if (verdict.status === "BLOCKED") {
             <div style={{ background:"rgba(199,146,234,0.06)", border:`1px solid ${C.purple}44`, borderRadius:8, padding:16, marginTop:8 }}>
               <div style={{ fontSize:11, color:C.purple, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:6 }}>WHAT IS LOGGED</div>
               <div style={{ fontSize:13, color:C.textMid, lineHeight:1.8 }}>
-                MCP audit calls that reach a policy decision appear on your AIVIL dashboard. Not logged: refusals for suspended or retired agents, failed or uncheckable agent signatures, requests rejected before a decision (bad input, wrong key, monthly or rate limit) and demo-key checks. Open it at <a href="https://aivildev.com/app">aivildev.com/app</a>. Click any decision to see the full reason, policy flags, trust score, and server signature.
+                MCP audit calls that reach a policy decision appear on your AIVIL dashboard. Not logged: refusals for suspended or retired agents, failed or uncheckable agent signatures, requests rejected before a decision (bad input, wrong key, monthly or rate limit) and demo-key checks. Open it at <a href="https://aivildev.com/app">aivildev.com/app</a>. Click any decision to see the full reason, policy flags, and server signature.
               </div>
             </div>
           </Section>
@@ -675,26 +675,12 @@ console.log(verdict.agent_registry)
               <li><b>Audit log:</b> the database rejects edits and deletions of entries. Whoever administers the database could still remove that protection, and entries are not hash-chained.</li>
               <li><b>Signatures:</b> a verdict signature is made with a secret only the AIVIL server holds and covers status, agent ID, time and flags, not the amount or description. There is no public way to verify it.</li>
               <li><b>Not logged:</b> refusals for suspended or retired agents, failed or uncheckable agent signatures, requests rejected before a decision (bad input, wrong key, monthly or rate limit) and demo-key checks.</li>
-              <li><b>Public:</b> anyone with an agent ID can see its name, role, owner, jurisdiction, status, trust score and public key.</li>
+              <li><b>Public:</b> anyone with an agent ID can see its name, role, owner, jurisdiction, status and public key.</li>
               <li><b>Compliance:</b> AIVIL holds no certification and does not make you compliant with the EU AI Act, GDPR or any other law.</li>
             </ul>
             <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:24 }}>
-              AIVIL lowers an agent's trust score when its actions are blocked. With <code>rogue_detection: "automatic"</code> (the default), an agent that crosses the threshold is suspended. With <code>"manual"</code>, it is not suspended and <b>no alert is sent</b>: you have to check the dashboard yourself.
+              With <code>rogue_detection: "automatic"</code> (the default), an agent is suspended at its 30th blocked request since it was last reactivated. With <code>"manual"</code>, it is not suspended and <b>no alert is sent</b>: you have to check the dashboard yourself.
             </p>
-
-            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr 1fr", gap:8, marginBottom:24 }}>
-              {[
-                ["0-30", "NORMAL", C.green],
-                ["31-60", "WATCHING", C.gold],
-                ["61-90", "SUSPICIOUS", "#ff8c00"],
-                ["91+", "ROGUE", C.red],
-              ].map(([range, label, color])=>(
-                <div key={label} style={{ padding:"12px", background:C.card, border:`1px solid ${color}33`, borderRadius:6, textAlign:"center" }}>
-                  <div style={{ fontSize:11, color, fontFamily:"'JetBrains Mono',monospace", marginBottom:4 }}>{label}</div>
-                  <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>score {range}</div>
-                </div>
-              ))}
-            </div>
 
             <Code>{`// When an agent is auto-suspended (automatic detection only):
 // 1. Agent status → "suspended" immediately

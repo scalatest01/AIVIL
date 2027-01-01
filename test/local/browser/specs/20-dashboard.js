@@ -530,13 +530,13 @@ module.exports = [
 
   test("an automatic rogue suspension raises the alert", async (h) => {
     const { admin, ids: [id] } = await start(h, "Atlas");
-    await h.rows(`update agents set trust_score = 10 where id = '${id}'`);
+    await h.rows(`insert into audit_log (agent_id, developer_id, action_type, verdict, reason) select a.id, a.developer_id, 'purchase', 'BLOCKED', 'seeded' from agents a, generate_series(1,29) where a.id = '${id}'`);
     const r = await audit(h, id, admin, { domain: "lucky.gambling" });
     assert.equal(r.body.verdict.auto_suspended, true, r.text);
     await h.page.reload();
     await see(h.page, "Welcome back");
     await h.shot("80-rogue-overview");
-    assert.ok(await h.page.getByText("ROGUE AGENT DETECTED").count(), "no rogue banner");
+    assert.ok(await h.page.getByText("AGENT SUSPENDED").count(), "no rogue banner");
   }),
 
   test("security screen: suspension and reactivation", async (h) => {
@@ -555,20 +555,16 @@ module.exports = [
     assert.equal(claim, 0, "a manual suspension is described as automatic");
   }),
 
-  test("a trust score of 0 is shown as 0 and as high risk, not as 70 or green", async (h) => {
-    const { ids: [zero, low] } = await start(h, "Zero", "Low");
-    await h.rows(`update agents set trust_score = 0 where id = '${zero}'`);
-    await h.rows(`update agents set trust_score = 8 where id = '${low}'`);
-    await h.page.reload();
-    await see(h.page, "Welcome back");
-    await nav(h, "Security");
-    await h.shot("83-security-trust");
-    const rings = await h.page.locator('div[style*="padding: 14px 18px"]').filter({ has: h.page.locator("svg") }).evaluateAll((rows) =>
-      rows.map((r) => ({ text: r.innerText, score: r.querySelector("svg + div").textContent, ring: r.querySelectorAll("circle")[1].getAttribute("stroke") })));
-    const of = (name) => rings.find((r) => r.text.includes(name));
-    const highRisk = await h.page.locator('div:text-is("HIGH RISK") + div').textContent();
-    assert.deepEqual({ zeroScore: of("Zero").score, highRisk, lowRingIsGreen: of("Low").ring === "#00d68f" },
-      { zeroScore: "0", highRisk: "2", lowRingIsGreen: false });
+  test("no trust score is shown or sent", async (h) => {
+    const { admin, ids: [id] } = await start(h, "Atlas");
+    for (const screen of ["Overview", "My Agents", "Security"]) {
+      await nav(h, screen);
+      assert.doesNotMatch(await h.page.locator("body").innerText(), /trust score|high risk/i, screen);
+    }
+    for (const path of [`/agents/${id}`, "/agents", `/verify/${id}`]) {
+      assert.doesNotMatch((await h.server.call("GET", path, { key: admin })).text, /trust_score/, path);
+    }
+    await h.shot("83-security-no-score");
   }),
 
   test("demo mode: sample data, read-only, survives reload, exit", async (h) => {

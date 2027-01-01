@@ -8,7 +8,7 @@
 - [x] npm SDK — timeout, retry and a fallback that never approves (3.0.0)
 - [x] Dashboard — live feed, agent management, security screen
 - [x] MCP server — Claude integration without the SDK
-- [x] Rogue detection — trust scores, auto-suspend
+- [x] Rogue detection — auto-suspend
 
 ## 🚧 v1.1.0 — Integrations (Next)
 - [ ] LangGraph integration guide + template
@@ -28,7 +28,6 @@
 - [ ] Optional on-chain anchoring for audit records
 - [ ] IPFS storage for birth certificates
 - [ ] Cross-registry agent verification
-- [ ] Public agent reputation scores
 
 ## Ideas We're Considering
 - Agent-to-agent trust verification

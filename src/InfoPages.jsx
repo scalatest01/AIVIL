@@ -36,7 +36,7 @@ const PAGES = {
         "Action descriptions and agent fields are stored as you send them. Do not put personal, health, payment or other sensitive data in them.",
       ]],
       ["What is public", [
-        "Anyone who has an agent's ID can see its name, role, owner, jurisdiction, status, trust score, creation date and public key. Do not put a person's name in these fields unless it may be public.",
+        "Anyone who has an agent's ID can see its name, role, owner, jurisdiction, status, creation date and public key. Do not put a person's name in these fields unless it may be public.",
       ]],
       ["Services that handle data", [
         "Supabase (database and sign-in), Hetzner (API server), Vercel (website), Resend (email), ImprovMX (forwards mail sent to us).",
@@ -105,7 +105,7 @@ const PAGES = {
         "Topic rules match words in the description, not meaning.",
         "enforcement_mode and max_requests_per_hour are stored but not enforced per agent.",
         "An action type or website outside an agent's allowed lists waits for a person. Both are what the agent says they are.",
-        "An agent blocked 5 times in its last 20 requests cannot spend without a person. The trust score shown on the dashboard is a separate number that only falls.",
+        "An agent blocked 5 times in its last 20 requests cannot spend without a person.",
         "Agent signatures are optional. Any holder of a key can send a request, and signatures are not checked for replay.",
       ]],
       ["Records", [

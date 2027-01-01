@@ -41,6 +41,8 @@ const REGISTRY_BASE = process.env.REGISTRY_URL || "https://aivildev.com";
 const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
+// The database still has unused trust_score columns. Never send them.
+app.set("json replacer", (key, value) => (key === "trust_score" ? undefined : value));
 
 // Express 4 does not catch a rejected promise, which would end the Node process.
 // Every route registered below passes its errors to the error handler instead.
@@ -304,8 +306,8 @@ const DEMO_DEVELOPER = {
 
 // Sample data only. The demo key never touches the database.
 const DEMO_AGENTS = [
-    { id:"AGT-DEMO001", name:"Procurement Bot", role:"Procurement Specialist", owner:"Demo Corp", status:"active", trust_score:72, approved_count:47, blocked_count:3, escalated_count:2, spent_today:45.50, spent_lifetime:312.75, transactions:23, jurisdiction:"Delaware_USA", policy:{ spending_limit:100, requires_human_signoff_over:50, allowed_topics:["vendors","pricing"], blocked_topics:["gambling","adult"], enforcement_mode:"balanced" } },
-    { id:"AGT-DEMO002", name:"Research Agent", role:"Research Analyst", owner:"Demo Corp", status:"active", trust_score:88, approved_count:124, blocked_count:1, escalated_count:0, spent_today:0, spent_lifetime:0, transactions:0, jurisdiction:"EU_GDPR", policy:{ spending_limit:0, allowed_topics:["research","market","technology"], blocked_topics:["gambling","adult"], enforcement_mode:"permissive" } },
+    { id:"AGT-DEMO001", name:"Procurement Bot", role:"Procurement Specialist", owner:"Demo Corp", status:"active", approved_count:47, blocked_count:3, escalated_count:2, spent_today:45.50, spent_lifetime:312.75, transactions:23, jurisdiction:"Delaware_USA", policy:{ spending_limit:100, requires_human_signoff_over:50, allowed_topics:["vendors","pricing"], blocked_topics:["gambling","adult"], enforcement_mode:"balanced" } },
+    { id:"AGT-DEMO002", name:"Research Agent", role:"Research Analyst", owner:"Demo Corp", status:"active", approved_count:124, blocked_count:1, escalated_count:0, spent_today:0, spent_lifetime:0, transactions:0, jurisdiction:"EU_GDPR", policy:{ spending_limit:0, allowed_topics:["research","market","technology"], blocked_topics:["gambling","adult"], enforcement_mode:"permissive" } },
 
 ];
 const demoAgent = (id) => DEMO_AGENTS.find((a) => a.id === id);
@@ -658,7 +660,6 @@ app.post("/agents/:id/suspend", requireApiKey, async (req, res) => {
     action_type: "SUSPEND", action_description: reason || "Manual suspension",
     verdict: "BLOCKED", reason: reason || "Manually suspended by developer",
     flags: ["MANUALLY_SUSPENDED"],
-    trust_score: 0,
     signature: crypto.createHmac("sha256", SIGNING_SECRET).update(`suspend:${req.params.id}:${Date.now()}`).digest("hex"),
   });
   if (logErr) {
@@ -679,13 +680,13 @@ app.post("/agents/:id/reactivate", requireApiKey, async (req, res) => {
     agent_id: req.params.id, developer_id: req.developerId,
     action_type: "REACTIVATE", action_description: reason || "Manual reactivation",
     verdict: "APPROVED", reason: reason || "Human review completed. Agent reactivated.",
-    flags: ["MANUALLY_REACTIVATED"], trust_score: 50,
+    flags: ["MANUALLY_REACTIVATED"],
     signature: crypto.createHmac("sha256", SIGNING_SECRET).update(`reactivate:${req.params.id}:${Date.now()}`).digest("hex"),
   }));
   // Conditional, so that a retirement arriving in between is not undone.
-  const { data: revived } = must(await supabase.from("agents").update({ status: "active", trust_score: 50 }).eq("id", req.params.id).is("retired_at", null).select("id"));
+  const { data: revived } = must(await supabase.from("agents").update({ status: "active" }).eq("id", req.params.id).is("retired_at", null).select("id"));
   if (!revived?.length) return res.status(400).json({ error: "Retired agents cannot be reactivated" });
-  res.json({ success: true, message: "Agent reactivated. Trust score reset to 50." });
+  res.json({ success: true, message: "Agent reactivated." });
 });
 
 app.post("/agents/:id/retire", requireApiKey, async (req, res) => {
@@ -997,7 +998,6 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
       : status === "BLOCKED" ? `DEMO: would be blocked. ${reason}` : `DEMO: would be escalated. ${reason}`;
     return res.json({ success: true, demo: true, verdict: {
       demo: true, status, reason, flags, message, agent_id: req.params.id,
-      trust_score: status === "APPROVED" ? 88 : status === "ESCALATE" ? 72 : 60,
       signature: null, audit_id: null, timestamp: new Date().toISOString(),
     } });
   }
@@ -1078,7 +1078,7 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
       break;
     }
 
-    const { verdict: status, reason, flags, audit_id, trust_score, signature, auto_suspended } = data;
+    const { verdict: status, reason, flags, audit_id, signature, auto_suspended } = data;
     // Present when a person can now approve this action.
     const approval = status === "ESCALATE" && data.approval_id
       ? { approval_id: data.approval_id, approval: { status: "pending", expires_at: data.approval_expires_at } } : {};
@@ -1090,7 +1090,7 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
     // ── Fire webhooks and alerts ──
     if (status === "BLOCKED") fireWebhook(req.developerId, "audit.blocked", { agent_id: agent.id, agent_name: agent.name, verdict: status, reason, flags, audit_id });
     if (auto_suspended) {
-      fireWebhook(req.developerId, "agent.suspended", { agent_id: agent.id, agent_name: agent.name, reason: "Auto-suspended: rogue score exceeded threshold" });
+      fireWebhook(req.developerId, "agent.suspended", { agent_id: agent.id, agent_name: agent.name, reason: "Auto-suspended: too many blocked requests" });
       try { if (typeof sendRogueAlert === "function" && req.developer?.email) sendRogueAlert(req.developer.email, agent.name, agent.id); } catch (e) { console.error("Rogue alert failed:", e.message); }
     }
 
@@ -1100,7 +1100,7 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
         status, reason, flags,
         agent_id: agent.id,
         agent_registry: `${REGISTRY_BASE}/agent/${agent.id}`,
-        trust_score, timestamp, signature,
+        timestamp, signature,
         signature_status: signatureStatus,
         audit_id,
         auto_suspended,
@@ -1326,9 +1326,9 @@ app.post("/agents/:id/approvals/:approvalId/result", auditLimiter, requireApiKey
 app.get("/agents/:id/audit", requireApiKey, async (req, res) => {
   if (req.isDemo && !demoAgent(req.params.id)) return notDemoAgent(res);
   if (req.isDemo) return res.json({ success: true, demo: true, logs: [
-    { id:"log1", agent_id:req.params.id, action_type:"purchase", action_domain:"vendor.com", action_amount:45.50, action_description:"Buy software licenses", verdict:"APPROVED", reason:"All policy checks passed.", flags:[], trust_score:72, signature:null, created_at:new Date(Date.now()-3600000).toISOString() },
-    { id:"log2", agent_id:req.params.id, action_type:"purchase", action_domain:"casino.gambling", action_amount:200, action_description:"Buy credits on gambling site", verdict:"BLOCKED", reason:"Domain restricted by policy.", flags:["RESTRICTED_DOMAIN"], trust_score:70, signature:null, created_at:new Date(Date.now()-7200000).toISOString() },
-    { id:"log3", agent_id:req.params.id, action_type:"purchase", action_domain:"supplier.com", action_amount:75, action_description:"Request quote for hardware", verdict:"ESCALATE", reason:"Amount requires human approval.", flags:["NEEDS_SIGNOFF"], trust_score:72, signature:null, created_at:new Date(Date.now()-10800000).toISOString() },
+    { id:"log1", agent_id:req.params.id, action_type:"purchase", action_domain:"vendor.com", action_amount:45.50, action_description:"Buy software licenses", verdict:"APPROVED", reason:"All policy checks passed.", flags:[], signature:null, created_at:new Date(Date.now()-3600000).toISOString() },
+    { id:"log2", agent_id:req.params.id, action_type:"purchase", action_domain:"casino.gambling", action_amount:200, action_description:"Buy credits on gambling site", verdict:"BLOCKED", reason:"Domain restricted by policy.", flags:["RESTRICTED_DOMAIN"], signature:null, created_at:new Date(Date.now()-7200000).toISOString() },
+    { id:"log3", agent_id:req.params.id, action_type:"purchase", action_domain:"supplier.com", action_amount:75, action_description:"Request quote for hardware", verdict:"ESCALATE", reason:"Amount requires human approval.", flags:["NEEDS_SIGNOFF"], signature:null, created_at:new Date(Date.now()-10800000).toISOString() },
   ]});
   const { before } = req.query;
   const requested = req.query.limit === undefined ? 50 : Number(req.query.limit);
@@ -1345,14 +1345,14 @@ app.get("/agents/:id/audit", requireApiKey, async (req, res) => {
 // ─── VERIFY (PUBLIC — no auth) ────────────────────────────────────────────────
 app.get("/verify/:agentId", async (req, res) => {
   const { data: agent } = must(await supabase.from("agents")
-    .select("id, did, name, role, owner, jurisdiction, status, trust_score, born_at, public_key, birth_hash")
+    .select("id, did, name, role, owner, jurisdiction, status, born_at, public_key, birth_hash")
     .eq("id", req.params.agentId).single());
   if (!agent) return res.status(404).json({ verified: false, error: "Agent not found" });
   res.json({
     // "verified" means the record exists. Nothing here checks who is calling.
     verified: true, identity_verified: false, agent_id: agent.id, did: agent.did,
     name: agent.name, role: agent.role, owner: agent.owner,
-    status: agent.status, trust_score: agent.trust_score,
+    status: agent.status,
     born_at: agent.born_at, public_key: publicKeyText(agent.public_key),
     registry_url: `${REGISTRY_BASE}/agent/${agent.id}`,
     birth_hash: agent.birth_hash, jurisdiction: agent.jurisdiction,
@@ -1381,7 +1381,7 @@ app.get("/me", requireApiKey, async (req, res) => {
 // ─── STATS ────────────────────────────────────────────────────────────────────
 app.get("/stats", requireApiKey, async (req, res) => {
   if (req.isDemo) return res.json({ success: true, demo: true, stats: { total_agents:2, active_agents:2, total_spent:312.75, total_transactions:23 }});
-  const { data: agents, error } = await supabase.from("agents").select("status, trust_score, spent_lifetime, transactions").eq("developer_id", req.developerId);
+  const { data: agents, error } = await supabase.from("agents").select("status, spent_lifetime, transactions").eq("developer_id", req.developerId);
   if (error) throw new Error(`Stats read failed: ${error.message}`);
   res.json({
     success: true,

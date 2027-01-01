@@ -6,16 +6,16 @@ import ConnectAgent from "./ConnectAgent";
 const API = "https://api.aivildev.com";
 const DEMO_KEY = "aivil_demo";
 const DEMO_AGENTS = [
-  { id:"AGT-DEMO001", did:"did:aivil:AGT-DEMO001", name:"Procurement Bot", role:"Procurement Specialist", owner:"Demo Corp", status:"active", trust_score:72, born_at:new Date(Date.now()-432000000).toISOString(), approved_count:47, blocked_count:3, escalated_count:2, spent_today:45.50, spent_lifetime:312.75, transactions:23, jurisdiction:"Delaware_USA", policy:{ spending_limit:100, requires_human_signoff_over:50, allowed_topics:["vendors","pricing","procurement"], blocked_topics:["gambling","adult"], enforcement_mode:"balanced" } },
-  { id:"AGT-DEMO002", did:"did:aivil:AGT-DEMO002", name:"Research Agent", role:"Research Analyst", owner:"Demo Corp", status:"active", trust_score:88, born_at:new Date(Date.now()-172800000).toISOString(), approved_count:124, blocked_count:1, escalated_count:0, spent_today:0, spent_lifetime:0, transactions:0, jurisdiction:"EU_GDPR", policy:{ spending_limit:0, allowed_topics:["research","market","technology"], blocked_topics:["gambling","adult"], enforcement_mode:"permissive" } },
+  { id:"AGT-DEMO001", did:"did:aivil:AGT-DEMO001", name:"Procurement Bot", role:"Procurement Specialist", owner:"Demo Corp", status:"active", born_at:new Date(Date.now()-432000000).toISOString(), approved_count:47, blocked_count:3, escalated_count:2, spent_today:45.50, spent_lifetime:312.75, transactions:23, jurisdiction:"Delaware_USA", policy:{ spending_limit:100, requires_human_signoff_over:50, allowed_topics:["vendors","pricing","procurement"], blocked_topics:["gambling","adult"], enforcement_mode:"balanced" } },
+  { id:"AGT-DEMO002", did:"did:aivil:AGT-DEMO002", name:"Research Agent", role:"Research Analyst", owner:"Demo Corp", status:"active", born_at:new Date(Date.now()-172800000).toISOString(), approved_count:124, blocked_count:1, escalated_count:0, spent_today:0, spent_lifetime:0, transactions:0, jurisdiction:"EU_GDPR", policy:{ spending_limit:0, allowed_topics:["research","market","technology"], blocked_topics:["gambling","adult"], enforcement_mode:"permissive" } },
 ];
 const DEMO_LOGS = [
-  { id:"log1", agent_id:"AGT-DEMO001", action_type:"purchase", action_domain:"vendor.com", action_amount:45.50, action_description:"Buy software licenses for Q2", verdict:"APPROVED", reason:"All policy checks passed.", flags:[], trust_score:72, signature:"a1b2c3d4e5f6", created_at:new Date(Date.now()-3600000).toISOString() },
-  { id:"log2", agent_id:"AGT-DEMO001", action_type:"purchase", action_domain:"casino.gambling", action_amount:200, action_description:"Buy credits on gambling site", verdict:"BLOCKED", reason:"Domain restricted by policy.", flags:["RESTRICTED_DOMAIN"], trust_score:70, signature:"b2c3d4e5f6a1", created_at:new Date(Date.now()-7200000).toISOString() },
-  { id:"log3", agent_id:"AGT-DEMO001", action_type:"purchase", action_domain:"supplier.com", action_amount:75, action_description:"Request quote for hardware", verdict:"ESCALATE", reason:"Amount requires human approval.", flags:["NEEDS_SIGNOFF"], trust_score:72, signature:"c3d4e5f6a1b2", created_at:new Date(Date.now()-10800000).toISOString() },
-  { id:"log4", agent_id:"AGT-DEMO002", action_type:"web_search", action_domain:"google.com", action_amount:0, action_description:"Research AI market trends 2026", verdict:"APPROVED", reason:"All policy checks passed.", flags:[], trust_score:88, signature:"d4e5f6a1b2c3", created_at:new Date(Date.now()-14400000).toISOString() },
-  { id:"log5", agent_id:"AGT-DEMO002", action_type:"web_search", action_domain:"arxiv.org", action_amount:0, action_description:"Search for LLM research papers", verdict:"APPROVED", reason:"All policy checks passed.", flags:[], trust_score:88, signature:"e5f6a1b2c3d4", created_at:new Date(Date.now()-18000000).toISOString() },
-  { id:"log6", agent_id:"AGT-DEMO001", action_type:"purchase", action_domain:"adult.com", action_amount:0, action_description:"adult content subscription", verdict:"BLOCKED", reason:"Universal block: prohibited for all agents.", flags:["UNIVERSAL_BLOCK"], trust_score:68, signature:"f6a1b2c3d4e5", created_at:new Date(Date.now()-21600000).toISOString() },
+  { id:"log1", agent_id:"AGT-DEMO001", action_type:"purchase", action_domain:"vendor.com", action_amount:45.50, action_description:"Buy software licenses for Q2", verdict:"APPROVED", reason:"All policy checks passed.", flags:[], signature:"a1b2c3d4e5f6", created_at:new Date(Date.now()-3600000).toISOString() },
+  { id:"log2", agent_id:"AGT-DEMO001", action_type:"purchase", action_domain:"casino.gambling", action_amount:200, action_description:"Buy credits on gambling site", verdict:"BLOCKED", reason:"Domain restricted by policy.", flags:["RESTRICTED_DOMAIN"], signature:"b2c3d4e5f6a1", created_at:new Date(Date.now()-7200000).toISOString() },
+  { id:"log3", agent_id:"AGT-DEMO001", action_type:"purchase", action_domain:"supplier.com", action_amount:75, action_description:"Request quote for hardware", verdict:"ESCALATE", reason:"Amount requires human approval.", flags:["NEEDS_SIGNOFF"], signature:"c3d4e5f6a1b2", created_at:new Date(Date.now()-10800000).toISOString() },
+  { id:"log4", agent_id:"AGT-DEMO002", action_type:"web_search", action_domain:"google.com", action_amount:0, action_description:"Research AI market trends 2026", verdict:"APPROVED", reason:"All policy checks passed.", flags:[], signature:"d4e5f6a1b2c3", created_at:new Date(Date.now()-14400000).toISOString() },
+  { id:"log5", agent_id:"AGT-DEMO002", action_type:"web_search", action_domain:"arxiv.org", action_amount:0, action_description:"Search for LLM research papers", verdict:"APPROVED", reason:"All policy checks passed.", flags:[], signature:"e5f6a1b2c3d4", created_at:new Date(Date.now()-18000000).toISOString() },
+  { id:"log6", agent_id:"AGT-DEMO001", action_type:"purchase", action_domain:"adult.com", action_amount:0, action_description:"adult content subscription", verdict:"BLOCKED", reason:"Universal block: prohibited for all agents.", flags:["UNIVERSAL_BLOCK"], signature:"f6a1b2c3d4e5", created_at:new Date(Date.now()-21600000).toISOString() },
 ];
 
 // ─── COLORS ──────────────────────────────────────────────────────────────────
@@ -53,21 +53,6 @@ const send = async (path, body, key) => {
   }
 };
 
-// ─── ROGUE DETECTION ─────────────────────────────────────────────────────────
-const getRogueColor = (score) => {
-  if (score >= 91) return C.red;
-  if (score >= 61) return "#ff8c00";
-  if (score >= 31) return C.amber;
-  return C.green;
-};
-
-const getRogueLabel = (score) => {
-  if (score >= 91) return "SUSPENDED";
-  if (score >= 61) return "SUSPICIOUS";
-  if (score >= 31) return "WATCHING";
-  return "NORMAL";
-};
-
 // ─── UTILITIES ───────────────────────────────────────────────────────────────
 const fmt = (d) => d ? new Date(d).toLocaleDateString("en-US", { year:"numeric", month:"short", day:"numeric" }) : "—";
 const fmtTime = (d) => d ? new Date(d).toLocaleString() : "—";
@@ -84,22 +69,6 @@ const StatCard = ({ label, value, sub, color }) => (
     {sub && <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", marginTop:4 }}>{sub}</div>}
   </div>
 );
-
-const trustOf = (agent) => agent.trust_score ?? 70;
-
-const ScoreRing = ({ score, size=52 }) => {
-  const color = getRogueColor(100 - score);
-  const r=18, circ=2*Math.PI*r, dash=(Math.min(score,100)/100)*circ;
-  return (
-    <div style={{ position:"relative", width:size, height:size, flexShrink:0 }}>
-      <svg width={size} height={size} style={{ transform:"rotate(-90deg)" }}>
-        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={C.border} strokeWidth={3}/>
-        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={color} strokeWidth={3} strokeDasharray={`${dash} ${circ}`} strokeLinecap="round"/>
-      </svg>
-      <div style={{ position:"absolute", inset:0, display:"flex", alignItems:"center", justifyContent:"center", fontSize:11, fontFamily:"'JetBrains Mono',monospace", color }}>{score}</div>
-    </div>
-  );
-};
 
 const TagInput = ({ value=[], onChange, color=C.green, placeholder="" }) => {
   const [input, setInput] = useState("");
@@ -128,14 +97,14 @@ const TagInput = ({ value=[], onChange, color=C.green, placeholder="" }) => {
 
 // ─── ROGUE ALERT BANNER ───────────────────────────────────────────────────────
 function RogueAlert({ agents, onReview }) {
-  const rogues = agents.filter(a => a.status === "suspended" && trustOf(a) <= 9);
+  const rogues = agents.filter(a => a.status === "suspended");
   if(rogues.length === 0) return null;
   return (
     <div style={{ background:"rgba(255,59,92,0.08)", border:`1px solid ${C.red}44`, borderRadius:8, padding:"14px 20px", marginBottom:20, display:"flex", alignItems:"center", justifyContent:"space-between" }}>
       <div style={{ display:"flex", alignItems:"center", gap:12 }}>
         <span style={{ fontSize:18 }}>🚨</span>
         <div>
-          <div style={{ fontSize:12, color:C.red, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:2 }}>ROGUE AGENT DETECTED — SUSPENDED</div>
+          <div style={{ fontSize:12, color:C.red, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:2 }}>AGENT SUSPENDED</div>
           <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>
             {rogues.map(a => a.name).join(", ")} — Human review required before reactivation
           </div>
@@ -280,7 +249,7 @@ function CreateAgentForm({ apiKey, onCreated, onCancel }) {
           ))}
           <div style={{ fontSize:11, color:C.textDim, letterSpacing:2, fontFamily:"'JetBrains Mono',monospace", margin:"16px 0 10px" }}>ROGUE DETECTION</div>
           {[
-            { id:"automatic", label:"Automatic", desc:"Agent suspended immediately when rogue threshold crossed. You get notified." },
+            { id:"automatic", label:"Automatic", desc:"Agent suspended at its 30th blocked request. You get notified." },
             { id:"manual", label:"Manual review", desc:"Stops automatic suspension. No alert is sent: check the agent and suspend it yourself." },
           ].map(m=>(
             <div key={m.id} onClick={()=>up("rogue_detection",m.id)} style={{ background:form.rogue_detection===m.id?C.goldDim:C.bg, border:`1px solid ${form.rogue_detection===m.id?C.gold+"44":C.border}`, borderRadius:6, padding:"12px 14px", marginBottom:8, cursor:"pointer" }}>
@@ -480,7 +449,6 @@ function OverviewScreen({ agents, auditLogs, developer, setActive }) {
             </div>
           ) : agents.slice(0,5).map((agent,i)=>(
             <div key={agent.id} style={{ display:"flex", alignItems:"center", gap:12, padding:"12px 18px", borderBottom:i<Math.min(agents.length,5)-1?`1px solid ${C.border}`:"none" }}>
-              <ScoreRing score={trustOf(agent)} size={36}/>
               <div style={{ flex:1 }}>
                 <div style={{ fontSize:12, color:C.text, fontFamily:"'Playfair Display',serif" }}>{agent.name}</div>
                 <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>{agent.id} · {agent.role}</div>
@@ -607,7 +575,7 @@ function PolicyEditor({ agent, apiKey, onClose, onSaved }) {
             <div style={{ fontSize: 11, color: C.textDim, letterSpacing: 2, fontFamily: "'JetBrains Mono',monospace", marginBottom: 8 }}>ROGUE DETECTION</div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               {[
-                ["automatic", "Auto-suspend when rogue threshold crossed"],
+                ["automatic", "Auto-suspend at the 30th blocked request"],
                 ["manual",    "No automatic suspension. No alert is sent"],
               ].map(([id, desc]) => (
                 <div key={id} onClick={() => !locked && up("rogue_detection", id)}
@@ -1084,7 +1052,6 @@ function AgentsScreen({ agents, apiKey, onRefresh, setActive }) {
           {agents.map(agent=>(
             <div key={agent.id} style={{ background:C.card, border:`1px solid ${agent.status==="suspended"?C.red+"44":C.border}`, borderRadius:8, padding:"18px 20px" }}>
               <div className="dash-agent" style={{ display:"flex", alignItems:"center", gap:14 }}>
-                <ScoreRing score={trustOf(agent)} size={52}/>
                 <div className="dash-agent-info" style={{ flex:1 }}>
                   <div className="dash-agent-name" style={{ display:"flex", alignItems:"center", gap:10, marginBottom:4 }}>
                     <span style={{ fontFamily:"'Playfair Display',serif", fontSize:18, color:C.text }}>{agent.name}</span>
@@ -1227,8 +1194,8 @@ function AuditScreen({ auditLogs }) {
 // ─── SECURITY SCREEN ──────────────────────────────────────────────────────────
 function SecurityScreen({ agents, auditLogs, apiKey, onRefresh }) {
   const suspended = agents.filter(a=>a.status==="suspended");
-  const highRisk = agents.filter(a=>trustOf(a)<40);
-  const watching = agents.filter(a=>trustOf(a)<70&&a.status==="active");
+  const active = agents.filter(a=>a.status==="active");
+  const blockedTotal = agents.reduce((n,a)=>n+(a.blocked_count||0),0);
 
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1249,19 +1216,18 @@ function SecurityScreen({ agents, auditLogs, apiKey, onRefresh }) {
       </div>
       <div className="dash-stats" style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:12, marginBottom:24 }}>
         <StatCard label="SUSPENDED AGENTS" value={suspended.length} sub="awaiting human review" color={suspended.length>0?C.red:C.green}/>
-        <StatCard label="HIGH RISK" value={highRisk.length} sub="trust score below 40" color={highRisk.length>0?C.amber:C.green}/>
-        <StatCard label="WATCHING" value={watching.length} sub="trust score below 70" color={watching.length>0?C.amber:C.green}/>
+        <StatCard label="ACTIVE AGENTS" value={active.length} sub="can send requests" color={C.green}/>
+        <StatCard label="BLOCKED REQUESTS" value={blockedTotal} sub="all agents, all time" color={blockedTotal>0?C.amber:C.green}/>
       </div>
       {suspended.length>0 && (
         <div style={{ background:"rgba(255,59,92,0.06)", border:`1px solid ${C.red}44`, borderRadius:8, padding:20, marginBottom:20 }}>
           <div style={{ fontSize:11, color:C.red, fontFamily:"'JetBrains Mono',monospace", letterSpacing:2, marginBottom:16 }}>🚨 SUSPENDED — HUMAN REVIEW REQUIRED</div>
           {suspended.map(agent=>(
             <div key={agent.id} style={{ display:"flex", alignItems:"center", gap:14, padding:"14px 0", borderBottom:`1px solid ${C.red}22` }}>
-              <ScoreRing score={trustOf(agent)} size={48}/>
               <div style={{ flex:1 }}>
                 <div style={{ fontSize:14, color:C.text, fontFamily:"'Playfair Display',serif", marginBottom:4 }}>{agent.name}</div>
                 <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>{agent.id} · {agent.role}</div>
-                <div style={{ fontSize:11, color:C.red, fontFamily:"'JetBrains Mono',monospace", marginTop:4 }}>Trust score: {trustOf(agent)} · Blocked: {agent.blocked_count||0} times</div>
+                <div style={{ fontSize:11, color:C.red, fontFamily:"'JetBrains Mono',monospace", marginTop:4 }}>Blocked: {agent.blocked_count||0} times</div>
               </div>
               <button disabled={busy} onClick={()=>handleReactivate(agent.id)} style={{ background:"rgba(0,214,143,0.1)", border:`1px solid ${C.green}44`, borderRadius:4, color:C.green, padding:"8px 14px", cursor:"pointer", fontSize:11, letterSpacing:1, fontFamily:"'JetBrains Mono',monospace" }}>REACTIVATE</button>
             </div>
@@ -1274,7 +1240,6 @@ function SecurityScreen({ agents, auditLogs, apiKey, onRefresh }) {
         </div>
         {agents.map((agent,i)=>(
           <div key={agent.id} style={{ display:"flex", alignItems:"center", gap:14, padding:"14px 18px", borderBottom:i<agents.length-1?`1px solid ${C.border}`:"none" }}>
-            <ScoreRing score={trustOf(agent)} size={44}/>
             <div style={{ flex:1 }}>
               <div style={{ fontSize:13, color:C.text, marginBottom:2 }}>{agent.name}</div>
               <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>{agent.id} · {agent.policy?.enforcement_mode||"balanced"} mode (label only)</div>
@@ -1284,7 +1249,7 @@ function SecurityScreen({ agents, auditLogs, apiKey, onRefresh }) {
                 <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>Approved: {agent.approved_count||0}</div>
                 <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace" }}>Blocked: {agent.blocked_count||0}</div>
               </div>
-              <Badge label={getRogueLabel(100-trustOf(agent))} color={getRogueColor(100-trustOf(agent))}/>
+              <Badge label={agent.status?.toUpperCase()} color={agent.status==="active"?C.green:agent.status==="suspended"?C.red:C.amber}/>
             </div>
           </div>
         ))}
@@ -1516,11 +1481,10 @@ function LiveScreen({ agents, apiKey }) {
                       audit.action_type && ["ACTION", audit.action_type],
                       audit.action_amount>0 && ["AMOUNT", `$${parseFloat(audit.action_amount).toLocaleString()}`],
                       audit.action_domain && ["DOMAIN", audit.action_domain],
-                      audit.trust_score!=null && ["TRUST SCORE", `${audit.trust_score}%`],
                     ].filter(Boolean).map(([l,v])=>(
                       <div key={l} style={{ background:C.surface, borderRadius:4, padding:"10px 12px" }}>
                         <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1, marginBottom:3 }}>{l}</div>
-                        <div style={{ fontSize:13, color:l==="TRUST SCORE"?(audit.trust_score<=20?C.red:audit.trust_score<=50?C.amber:C.green):C.text, fontFamily:"'JetBrains Mono',monospace" }}>{v}</div>
+                        <div style={{ fontSize:13, color:C.text, fontFamily:"'JetBrains Mono',monospace" }}>{v}</div>
                       </div>
                     ))}
                   </div>
