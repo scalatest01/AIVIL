@@ -44,7 +44,10 @@ else:
 
 Before you buy, send or call anything, ask AIVIL using agent ID ${id}
 and API key ${key}.
-Act only if the answer is exactly APPROVED. Otherwise stop and tell me.`,
+Act only when AIVIL answers proceed: true. Otherwise do not act, and tell me.
+If it answers ESCALATE, wait for me. When I say I approved it, check the
+approval. If it is approved, claim it just before acting, with exactly the same
+action, and act only if the claim answers proceed: true. Then report the result.`,
   "Zapier / Make / n8n": `Add an HTTP request step before the step that acts.
 
 Method:  POST
