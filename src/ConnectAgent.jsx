@@ -115,6 +115,9 @@ export default function ConnectAgent({ agent, apiKey, api, colors: C, createKey,
       <h1 style={{ fontFamily:"'Playfair Display',serif", fontSize:26, color:C.text, margin:"0 0 4px" }}>Connect your agent</h1>
       <div style={{ fontSize:11, color:C.textDim, marginBottom:16, ...mono }}>{agent.name} · {agent.id}</div>
       {error && <div role="alert" style={{ fontSize:11, color:C.red, marginBottom:12, ...mono }}>{error}</div>}
+      <div style={{ fontSize:12, color:C.textMid, lineHeight:1.7, marginBottom:12 }}>
+        Test with a small amount first, and recheck after every change to your agent. Put the real command or message in the description, so AIVIL and you can see it.
+      </div>
       {key ? (
         <div style={{ fontSize:12, color:C.text, lineHeight:1.7, border:`1px solid ${C.gold}`, borderRadius:6, padding:"8px 12px", marginBottom:14 }}>
           This code holds a new agent key, shown only now. Copy it before you leave, and keep it private.

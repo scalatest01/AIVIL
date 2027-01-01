@@ -60,3 +60,23 @@ module.exports = [
     await h.page.getByText(/Sign in with your email and password/).waitFor();
   }),
 ];
+
+module.exports.push(withApp("warnings: a risky request cannot be approved until the warning is ticked", async (h) => {
+  const admin = await h.server.signUp("dev@example.test", PASSWORD);
+  const id = await h.server.newAgent(admin);
+  const key = (await h.server.call("POST", `/agents/${id}/keys`, { key: admin, body: { name: "k" } })).body.api_key;
+  await h.server.call("POST", `/agents/${id}/audit`, { key, body: { action: { type: "command", amount: 0, domain: "server.com", description: "DROP TABLE customers" } } });
+  await h.goto("/app");
+  await h.page.locator('input[type="password"]').first().fill(admin);
+  await h.page.getByRole("button", { name: /ENTER DASHBOARD/ }).click();
+  await h.page.getByRole("button", { name: /Approvals( \d+)?$/ }).click();
+  await h.page.getByLabel("Email", { exact: true }).fill("dev@example.test");
+  await h.page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await h.page.getByRole("button", { name: "SIGN IN", exact: true }).click();
+  const approve = h.page.getByRole("button", { name: "APPROVE", exact: true });
+  await approve.waitFor();
+  assert.equal(await approve.isDisabled(), true);
+  await h.page.getByText("I read the warnings").click();
+  assert.equal(await approve.isDisabled(), false);
+  await h.shot("warning");
+}));
