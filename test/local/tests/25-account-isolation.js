@@ -29,7 +29,7 @@ async function scenario(fn) {
 }
 
 const snapshot = async (s, developer) => JSON.stringify(await Promise.all([
-  `select status, spent_today, policy, trust_score from agents where developer_id = '${developer}'`,
+  `select status, spent_today, policy, blocked_count from agents where developer_id = '${developer}'`,
   `select id, verdict from audit_log where developer_id = '${developer}' order by created_at, id`,
   `select id, state from approval_requests where developer_id = '${developer}'`,
   `select id, is_active from api_keys where developer_id = '${developer}' order by id`,

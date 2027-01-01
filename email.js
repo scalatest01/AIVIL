@@ -33,7 +33,7 @@ function sendRogueAlert(to, agentName, agentId) {
   return send(
     to,
     "AIVIL alert: an agent was suspended",
-    `<p>Your agent <strong>${escapeHtml(agentName)}</strong> (${escapeHtml(agentId)}) was suspended automatically because its rogue score passed the limit.</p>
+    `<p>Your agent <strong>${escapeHtml(agentName)}</strong> (${escapeHtml(agentId)}) was suspended automatically because too many of its requests were blocked.</p>
      <p><a href="${SITE}/app">Open your dashboard</a> to review its activity.</p>`
   );
 }

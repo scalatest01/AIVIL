@@ -12,25 +12,6 @@ const C = {
 
 const fmt = (d) => d ? new Date(d).toLocaleDateString("en-US", { year:"numeric", month:"long", day:"numeric", hour:"2-digit", minute:"2-digit" }) : "—";
 
-const ScoreRing = ({ score, size=80 }) => {
-  const color = score >= 70 ? C.green : score >= 40 ? C.gold : C.red;
-  const r = 28, circ = 2 * Math.PI * r;
-  const dash = (Math.min(score, 100) / 100) * circ;
-  return (
-    <div style={{ position:"relative", width:size, height:size }}>
-      <svg width={size} height={size} style={{ transform:"rotate(-90deg)" }}>
-        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={C.border} strokeWidth={4}/>
-        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={color} strokeWidth={4}
-          strokeDasharray={`${dash} ${circ}`} strokeLinecap="round"/>
-      </svg>
-      <div style={{ position:"absolute", inset:0, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center" }}>
-        <div style={{ fontSize:20, fontFamily:"'Playfair Display',serif", color }}>{score}</div>
-        <div style={{ fontSize:11, color:C.textDim, fontFamily:"'JetBrains Mono',monospace", letterSpacing:1 }}>TRUST</div>
-      </div>
-    </div>
-  );
-};
-
 export default function AgentProfilePage() {
   const [agent, setAgent] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -136,7 +117,6 @@ export default function AgentProfilePage() {
             {/* Header card */}
             <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:12, padding:32, marginBottom:16 }}>
               <div style={{ display:"flex", alignItems:"center", gap:24, marginBottom:24 }}>
-                <ScoreRing score={agent.trust_score ?? 70} size={80}/>
                 <div style={{ flex:1 }}>
                   <div style={{ display:"flex", alignItems:"center", gap:12, marginBottom:6 }}>
                     <h1 style={{ fontFamily:"'Playfair Display',serif", fontSize:32, color:C.text, fontWeight:400 }}>{agent.name}</h1>

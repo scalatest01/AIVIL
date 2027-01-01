@@ -378,20 +378,12 @@ module.exports = [
     assert.doesNotMatch(await text(h), /Agent Not Found/);
   }),
 
-  withApp("a trust score of 0 is shown as 0, not 70, on the profile and Security screen", async (h) => {
+  withApp("the public profile shows no trust score", async (h) => {
     const { ids } = await dashboard(h);
-    await h.rows("update agents set trust_score = 0");
-    await h.page.reload();
-    await see(h, "Welcome back");
-    await h.page.waitForFunction(() => !document.body.innerText.includes("Loading your data"));
-    await nav(h, "Security");
-    await h.shot("score0-security");
-    const security = await text(h);
     await h.goto(`/agent/${ids[0]}`);
     await see(h, "LISTED IN AIVIL REGISTRY");
-    await h.shot("score0-profile");
-    assert.match(security, /HIGH RISK\s+1/i, "score 0 not counted as high risk");
-    assert.doesNotMatch(await text(h), /\b70\b\s*TRUST/);
+    await h.shot("no-score-profile");
+    assert.doesNotMatch(await text(h), /\btrust\b/i);
   }),
 
   // ── pricing and docs ──────────────────────────────────────────────────────

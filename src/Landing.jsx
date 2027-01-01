@@ -40,7 +40,7 @@ const FEATURES = [
   { icon: "⊟", label: "Policy Engine", desc: "Spending limits, restricted domains, topic filters." },
   { icon: "◈", label: "Financial Passport", desc: "Approvals stop at your daily limit for the spend your agent reports." },
   { icon: "⊠", label: "Audit Trail", desc: "Append-only decision log. Verdicts carry a server signature." },
-  { icon: "◉", label: "Trust Score", desc: "0-100 score that drops when an agent's requests are blocked." },
+  { icon: "◉", label: "Auto-Suspend", desc: "An agent that keeps getting blocked is suspended until you reactivate it." },
   { icon: "⊞", label: "Life Record", desc: "Registration to retirement. Retiring keeps the history." },
 ];
 
@@ -526,7 +526,7 @@ export default function Landing() {
               Check if an agent is registered.
             </h2>
             <p style={{ fontSize: 15, color: "#6b7a9a", marginBottom: 36, lineHeight: 1.8 }}>
-              Enter any AIVIL agent ID to see its registry record, status and trust score. No account needed. A record does not verify who is behind the agent.
+              Enter any AIVIL agent ID to see its registry record and status. No account needed. A record does not verify who is behind the agent.
             </p>
             <VerifySearch />
           </Reveal>

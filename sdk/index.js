@@ -384,7 +384,7 @@ class AIVIL {
    * @param {string} action.description - Plain English description
    * @param {Object} [opts]
    * @param {string} [opts.fallback]    - Override fallback: "escalate"|"block"
-   * @returns {Promise<{status, reason, flags, signature, audit_id, trust_score, agent_registry}>}
+   * @returns {Promise<{status, reason, flags, signature, audit_id, agent_registry}>}
    *
    * @example
    * const v = await aivil.audit(agent.id, {

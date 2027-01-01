@@ -131,7 +131,7 @@ const TOOLS = [
   },
   {
     name: "aivil_get_agent",
-    description: "Get details about an agent — trust score, status, policy, DID, birth certificate hash.",
+    description: "Get details about an agent — status, policy, DID, birth certificate hash.",
     inputSchema: {
       type: "object",
       properties: {
@@ -156,7 +156,7 @@ const TOOLS = [
   },
   {
     name: "aivil_verify_agent",
-    description: "Look up any AIVIL agent's public registry record (name, owner as registered, status, trust score) by ID. No API key needed. It does not authenticate anyone.",
+    description: "Look up any AIVIL agent's public registry record (name, owner as registered, status) by ID. No API key needed. It does not authenticate anyone.",
     inputSchema: {
       type: "object",
       properties: {
@@ -275,7 +275,6 @@ const executeTool = async (toolName, args) => {
           ...(status === "ESCALATE" && v.approval_id && { approval_id: v.approval_id, approval_expires_at: v.approval?.expires_at }),
           reason:         reason,
           flags:          flags,
-          trust_score:    v.trust_score    || result.trust_score,
           agent_registry: v.agent_registry || ('https://aivildev.com/agent/' + agentId),
           signature:      v.signature      || result.signature,
           audit_id:       v.audit_id       || result.audit_id,
@@ -350,7 +349,6 @@ const executeTool = async (toolName, args) => {
             agent_id:  found.agent.id,
             name:      found.agent.name,
             status:    found.agent.status,
-            trust_score: found.agent.trust_score,
             created:   false,
             message:   `Found existing agent: ${found.agent.name} (${found.agent.id}). Its policy was not changed.`,
           };
@@ -388,7 +386,6 @@ const executeTool = async (toolName, args) => {
           name:        agent.name,
           role:        agent.role,
           status:      agent.status,
-          trust_score: agent.trust_score,
           did:         agent.did,
           policy:      agent.policy,
           birth_hash:  agent.birth_hash,
@@ -425,7 +422,6 @@ const executeTool = async (toolName, args) => {
           name:        result.name,
           role:        result.role,
           status:      result.status,
-          trust_score: result.trust_score,
           did:         result.did,
           birth_hash:  result.birth_hash,
           verified:    true,

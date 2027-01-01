@@ -703,7 +703,6 @@ DECLARE
   verdict    TEXT;
   reason     TEXT;
   flags      TEXT[];
-  trust      INTEGER;
   suspend    BOOLEAN;
   counted    NUMERIC;
   log_id     UUID;
@@ -749,8 +748,12 @@ BEGIN
   END IF;
 
   o := p_outcomes->chosen;
-  trust := CASE WHEN o->>'verdict' = 'BLOCKED' THEN GREATEST(0, a.trust_score - 2) ELSE a.trust_score END;
-  suspend := 100 - trust >= 91 AND COALESCE(a.policy->>'rogue_detection', 'automatic') <> 'manual';
+  -- An agent is suspended at its 30th blocked request since it was last reactivated.
+  suspend := o->>'verdict' = 'BLOCKED' AND COALESCE(a.policy->>'rogue_detection', 'automatic') <> 'manual'
+    AND (SELECT count(*) FROM public.audit_log l WHERE l.agent_id = a.id AND l.verdict = 'BLOCKED'
+           AND NOT COALESCE('MANUALLY_SUSPENDED' = ANY(l.flags), false)
+           AND l.created_at > COALESCE((SELECT max(r.created_at) FROM public.audit_log r
+                 WHERE r.agent_id = a.id AND 'MANUALLY_REACTIVATED' = ANY(r.flags)), '-infinity')) >= 29;
   IF suspend THEN o := p_outcomes->(chosen || '_suspend'); END IF;
 
   verdict := o->>'verdict';
@@ -768,16 +771,15 @@ BEGIN
 
   INSERT INTO public.audit_log (
     agent_id, developer_id, action_type, action_domain, action_amount, action_description,
-    verdict, reason, flags, trust_score, signature, jurisdiction, created_at
+    verdict, reason, flags, signature, jurisdiction, created_at
   ) VALUES (
     a.id, a.developer_id, COALESCE(NULLIF(p_action->>'type', ''), 'unknown'),
     COALESCE(p_action->>'domain', ''), p_amount, COALESCE(p_action->>'description', ''),
-    verdict, reason, flags, trust, o->>'signature', a.jurisdiction, p_now
+    verdict, reason, flags, o->>'signature', a.jurisdiction, p_now
   ) RETURNING id INTO log_id;
 
   UPDATE public.agents SET
     status          = CASE WHEN suspend THEN 'suspended' ELSE status END,
-    trust_score     = trust,
     spent_today     = spent + counted,
     spent_lifetime  = spent_lifetime + counted,
     transactions    = transactions + (counted > 0)::INT,
@@ -814,7 +816,7 @@ BEGIN
   RETURN jsonb_build_object(
     'approval_id', request_id, 'approval_expires_at', until,
     'result', 'recorded', 'audit_id', log_id, 'verdict', verdict, 'reason', reason,
-    'flags', to_jsonb(flags), 'trust_score', trust, 'auto_suspended', suspend,
+    'flags', to_jsonb(flags), 'auto_suspended', suspend,
     'signature', o->>'signature');
 END;
 $$;
