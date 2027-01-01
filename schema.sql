@@ -668,7 +668,7 @@ END;
 $$;
 -- END approvals
 
--- Same text as migrations/008_credit_score.sql (a test keeps them identical).
+-- Same text as migrations/007_risk_review.sql (a test keeps them identical).
 -- A warned request can cost nothing and still need a person.
 ALTER TABLE public.approval_requests DROP CONSTRAINT IF EXISTS approval_requests_action_amount_check;
 ALTER TABLE public.approval_requests ADD CONSTRAINT approval_requests_action_amount_check CHECK (action_amount >= 0);
@@ -749,19 +749,8 @@ BEGIN
   END IF;
 
   o := p_outcomes->chosen;
-  -- The credit score: a block costs 5. An approved payment earns 1, three times a
-  -- day at most, so many tiny requests cannot buy a good name.
-  trust := CASE
-    WHEN o->>'verdict' = 'BLOCKED' THEN GREATEST(0, a.trust_score - 5)
-    WHEN chosen = 'approved' AND p_amount > 0 AND (SELECT count(*) FROM public.audit_log l
-           WHERE l.agent_id = a.id AND l.verdict = 'APPROVED' AND l.action_amount > 0
-             AND l.created_at >= today::TIMESTAMP AT TIME ZONE 'UTC') < 3
-      THEN LEAST(100, a.trust_score + 1)
-    ELSE a.trust_score END;
-  -- Below 20, or an extreme act, suspends at once. A person decides what follows.
-  suspend := o->>'verdict' = 'BLOCKED'
-    AND (trust < 20 OR COALESCE(p_action->>'extreme', '') = 'true')
-    AND COALESCE(a.policy->>'rogue_detection', 'automatic') <> 'manual';
+  trust := CASE WHEN o->>'verdict' = 'BLOCKED' THEN GREATEST(0, a.trust_score - 2) ELSE a.trust_score END;
+  suspend := 100 - trust >= 91 AND COALESCE(a.policy->>'rogue_detection', 'automatic') <> 'manual';
   IF suspend THEN o := p_outcomes->(chosen || '_suspend'); END IF;
 
   verdict := o->>'verdict';
@@ -846,25 +835,6 @@ BEGIN
 END;
 $$;
 -- END record_audit
-
--- BEGIN score
--- What a person decides about a request counts too: approving earns 1, rejecting costs 3.
-CREATE OR REPLACE FUNCTION public.approval_score() RETURNS TRIGGER
-LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_temp AS $$
-BEGIN
-  IF OLD.state = 'pending' AND NEW.state IN ('approved', 'rejected') THEN
-    UPDATE public.agents
-       SET trust_score = LEAST(100, GREATEST(0, trust_score + CASE NEW.state WHEN 'approved' THEN 1 ELSE -3 END))
-     WHERE id = NEW.agent_id;
-  END IF;
-  RETURN NULL;
-END;
-$$;
-REVOKE ALL ON FUNCTION public.approval_score() FROM PUBLIC;
-DROP TRIGGER IF EXISTS approval_score ON public.approval_requests;
-CREATE TRIGGER approval_score AFTER UPDATE ON public.approval_requests
-  FOR EACH ROW EXECUTE FUNCTION public.approval_score();
--- END score
 
 -- Same text as migrations/004_webhook_secret.sql (a test keeps them identical).
 -- BEGIN webhook_secret

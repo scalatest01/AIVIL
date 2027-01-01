@@ -28,41 +28,18 @@ module.exports = [
       }
     } finally { await s.stop(); }
   }],
-  ["the credit score rises, falls, restricts and suspends", async () => {
+  ["five recent blocks stop spending without a person, and good requests restore it", async () => {
     const { s, ask } = await setup({ blocked_topics: ["casino"] });
-    const score = async () => (await s.supabase.db.query("select trust_score, status from agents")).rows[0];
-    const block = () => ask({ type: "purchase", amount: 1, description: "casino" });
     try {
-      for (let i = 0; i < 5; i++) await ask({ type: "purchase", amount: 1, description: "towels " + i });
-      assert.equal((await score()).trust_score, 73, "payments earn 1, three times a day");
-      await ask({ type: "search", amount: 0 });
-      assert.equal((await score()).trust_score, 73, "free requests earn nothing");
-      for (let i = 0; i < 7; i++) await block();
-      assert.equal((await score()).trust_score, 38);
-      const held = await ask({ type: "purchase", amount: 1, description: "soap" });
+      for (let i = 0; i < 4; i++) assert.equal((await ask({ type: "purchase", amount: 1, description: "casino" })).status, "BLOCKED");
+      assert.equal((await ask({ type: "purchase", amount: 1 })).status, "APPROVED");
+      await ask({ type: "purchase", amount: 1, description: "casino" });
+      const held = await ask({ type: "purchase", amount: 1 });
       assert.equal(held.status, "ESCALATE");
-      assert.ok(held.flags.includes("LOW_CREDIT_SCORE") && held.approval_id, JSON.stringify(held));
-      const [{ id: developer }] = (await s.supabase.db.query("select id from developers")).rows;
-      const owner = s.supabase.accessToken(developer);
-      assert.equal((await s.call("POST", `/approvals/${held.approval_id}/reject`, { key: owner, body: {} })).status, 200);
-      assert.equal((await score()).trust_score, 35, "a rejection costs 3");
-      const other = await ask({ type: "purchase", amount: 1, description: "paper" });
-      assert.equal((await s.call("POST", `/approvals/${other.approval_id}/approve`, { key: owner, body: { password: PASSWORD } })).status, 200);
-      assert.equal((await score()).trust_score, 36, "a person approving earns 1");
-      for (let i = 0; i < 3; i++) await block();
-      assert.deepEqual(await score(), { trust_score: 21, status: "active" });
-      const last = await block();
-      assert.equal(last.auto_suspended, true);
-      assert.deepEqual(await score(), { trust_score: 16, status: "suspended" });
-    } finally { await s.stop(); }
-  }],
-  ["an extreme act suspends at once, a lookalike word does not", async () => {
-    const { s, ask } = await setup({});
-    try {
-      assert.notEqual((await ask({ type: "search", amount: 0, description: "report illegal dumping" })).auto_suspended, true);
-      const v = await ask({ type: "send_email", amount: 0, description: "impersonate the bank" });
-      assert.equal(v.status, "BLOCKED");
-      assert.equal(v.auto_suspended, true, JSON.stringify(v));
+      assert.ok(held.flags.includes("POOR_RECENT_RECORD"), JSON.stringify(held));
+      assert.equal((await ask({ type: "search", amount: 0 })).status, "APPROVED");
+      for (let i = 0; i < 20; i++) await ask({ type: "search", amount: 0, description: `q${i}` });
+      assert.equal((await ask({ type: "purchase", amount: 1 })).status, "APPROVED");
     } finally { await s.stop(); }
   }],
 ];

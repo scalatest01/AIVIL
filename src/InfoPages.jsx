@@ -105,8 +105,7 @@ const PAGES = {
         "Topic rules match words in the description, not meaning.",
         "enforcement_mode and max_requests_per_hour are stored but not enforced per agent.",
         "An action type or website outside an agent's allowed lists waits for a person. Both are what the agent says they are.",
-        "The credit score starts at 70. A block costs 5, a rejected request 3; an approved payment earns 1 (three a day) and a person's approval 1. Below 40 an agent cannot spend without a person; a block below 20 suspends it.",
-        "The score belongs to one agent, not to its owner: a new agent starts at 70.",
+        "An agent blocked 5 times in its last 20 requests cannot spend without a person. The trust score shown on the dashboard is a separate number that only falls.",
         "Agent signatures are optional. Any holder of a key can send a request, and signatures are not checked for replay.",
       ]],
       ["Records", [

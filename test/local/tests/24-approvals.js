@@ -428,7 +428,7 @@ module.exports = [
         return text.slice(text.indexOf(`-- BEGIN ${block}`), text.indexOf(`-- END ${block}`));
       };
       assert.ok(cut("schema.sql").length > 500);
-      assert.equal(cut("schema.sql"), cut(block === "record_audit" ? "migrations/008_credit_score.sql" : "migrations/006_approvals.sql"));
+      assert.equal(cut("schema.sql"), cut(block === "record_audit" ? "migrations/007_risk_review.sql" : "migrations/006_approvals.sql"));
     }
   }],
 
