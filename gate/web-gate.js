@@ -3,8 +3,9 @@
 //
 //   Connected services: /s/<name>/<path>. The gate holds the service's key, the
 //   full request is checked, and an escalated one waits for the owner.
-//   Any other website: use the gate as an HTTP proxy. Only the site is seen, so
-//   it is allowed or refused.
+//   Any other website: closed, unless the config says "websites": true. Then the
+//   gate works as an HTTP proxy and sees only the site, so what an agent sends to
+//   an allowed site is not checked.
 //
 // Each agent signs in with its own id and agent key (Basic authentication).
 //
@@ -29,7 +30,12 @@ const API = (process.env.AIVIL_URL || "https://api.aivildev.com").replace(/\/+$/
 if (!/^https:\/\//.test(API) && !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(API)) stop("AIVIL_URL must be https");
 
 // Service keys stay in the environment: "Bearer ${SHOP_KEY}".
-const fill = (text) => String(text).replace(/\$\{(\w+)\}/g, (_, name) => process.env[name] ?? stop(`set ${name}`));
+const secrets = new Set();
+const fill = (text) => String(text).replace(/\$\{(\w+)\}/g, (_, name) => {
+  const value = process.env[name] ?? stop(`set ${name}`);
+  if (value.length >= 6) secrets.add(value);
+  return value;
+});
 const services = Object.fromEntries(Object.entries(config.services || {}).map(([name, s]) => [name, {
   ...s, base: new URL(s.url),
   headers: Object.fromEntries(Object.entries(s.headers || {}).map(([k, v]) => [k.toLowerCase(), fill(v)])),
@@ -49,6 +55,24 @@ const signIn = (header) => {
   const [id, key] = basic ? Buffer.from(basic[1], "base64").toString().split(":") : [];
   if (!/^AGT-[A-Za-z0-9]+$/.test(id || "") || !key) throw new Refused(401, "sign in with your agent id and agent key");
   return { id, key };
+};
+
+// An admin key could change the rules the agent is held to, so only an agent key
+// signs in. Only an admin key may read the account's rules.
+const checked = new Set();
+const agentKeyOnly = async (agent) => {
+  const mark = `${agent.id}:${agent.key}`;
+  if (checked.has(mark)) return agent;
+  let status;
+  try {
+    ({ status } = await fetch(`${API}/account/rules`, { redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: { Authorization: `Bearer ${agent.key}` } }));
+  } catch (e) {
+    throw new Refused(502, `AIVIL gave no approval: ${e.message}`);
+  }
+  if (status === 200) throw new Refused(401, "this is an admin key: give the agent its own agent key");
+  if (status === 403) checked.add(mark);
+  return agent;
 };
 
 const aivil = async (agent, method, route, body) => {
@@ -90,7 +114,10 @@ const actionFor = ({ service, method, path: route, body }) => {
     amount = body?.[s.amountFrom];
     if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) throw new Refused(400, `${s.amountFrom} must be a number`);
   }
-  const description = `${method} /s/${service}${route}${body === undefined ? "" : ` ${JSON.stringify(body)}`}`;
+  // Encoded letters are spelled out too, so a blocked word cannot hide in the address.
+  let plain;
+  try { plain = decodeURIComponent(route.replace(/\+/g, " ")); } catch { throw new Refused(400, "bad address encoding"); }
+  const description = `${method} /s/${service}${route}${plain === route ? "" : ` (reads: ${plain})`}${body === undefined ? "" : ` ${JSON.stringify(body)}`}`;
   if (description.length > MAX_DESCRIPTION) throw new Refused(413, "this request is too long to show the owner in full");
   const type = `${service}.${reads ? "read" : "write"}`.slice(0, 64);
   return { type, amount, domain: s.base.hostname, description };
@@ -105,7 +132,10 @@ const send = async ({ service, method, path: route, body }) => {
     headers: { ...(body !== undefined && { "content-type": "application/json" }), ...s.headers },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  return { status: res.status, type: res.headers.get("content-type") || "text/plain", data: Buffer.from(await res.arrayBuffer()) };
+  const data = Buffer.from(await res.arrayBuffer());
+  // A service that repeats the request back would hand the agent the gate's key.
+  if ([...secrets].some((secret) => data.includes(secret))) throw new Refused(502, "the service's answer held its own key, so it was not passed on");
+  return { status: res.status, type: res.headers.get("content-type") || "text/plain", data };
 };
 
 const readBody = async (req) => {
@@ -185,6 +215,9 @@ const addressOf = async (host) => {
 };
 
 const siteAllowed = async (agent, host, port) => {
+  if (config.websites !== true) throw new Refused(403, "this gate opens no websites: use a connected service");
+  const own = new URL(API);
+  if (host.replace(/\.$/, "") === own.hostname && !config.allowLocal) throw new Refused(403, "AIVIL itself is not open through the gate");
   if (!config.allowLocal && (PRIVATE.test(host) || ![80, 443].includes(port))) throw new Refused(403, "that address is not open through the gate");
   // A connected service is reached through /s/, where the request itself is checked.
   if (Object.values(services).some((s) => s.base.hostname === host && Number(s.base.port || (s.base.protocol === "https:" ? 443 : 80)) === port)) {
@@ -206,7 +239,7 @@ const failure = (e) => {
 const server = http.createServer(async (req, res) => {
   const proxied = /^http:\/\//i.test(req.url);
   try {
-    const agent = signIn(req.headers[proxied ? "proxy-authorization" : "authorization"]);
+    const agent = await agentKeyOnly(signIn(req.headers[proxied ? "proxy-authorization" : "authorization"]));
     if (proxied) {
       const url = new URL(req.url);
       const address = await siteAllowed(agent, url.hostname, Number(url.port || 80));
@@ -230,13 +263,23 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// An open connection outlives its approval, so a stopped agent's are cut. If
+// AIVIL cannot say the agent may carry on, they are cut too.
+const tunnels = new Set();
+setInterval(async () => {
+  for (const { agent, client } of [...tunnels]) {
+    const beat = await aivil(agent, "POST", "/heartbeat", {}).catch(() => null);
+    if (beat?.proceed !== true) client.destroy();
+  }
+}, config.recheckMs ?? 5000).unref();
+
 // HTTPS through a proxy: the gate learns the site's name and nothing else.
 server.on("connect", async (req, client, head) => {
   client.on("error", () => {});
   const refuse = (status, why) => client.end(`HTTP/1.1 ${status} Refused\r\n` +
     (status === 407 ? "Proxy-Authenticate: Basic\r\n" : "") + `X-AIVIL-Reason: ${why.replace(/[^\x20-\x7e]/g, " ")}\r\nContent-Length: 0\r\n\r\n`);
   try {
-    const agent = signIn(req.headers["proxy-authorization"]);
+    const agent = await agentKeyOnly(signIn(req.headers["proxy-authorization"]));
     const url = new URL(`http://${req.url}`);
     const port = Number(url.port || 80);
     const address = await siteAllowed(agent, url.hostname, port);
@@ -245,9 +288,11 @@ server.on("connect", async (req, client, head) => {
       site.write(head);
       site.pipe(client);
       client.pipe(site);
+      tunnels.add(tunnel);
     });
+    const tunnel = { agent, client };
     site.on("error", () => client.destroy());
-    client.on("close", () => site.destroy());
+    client.on("close", () => { tunnels.delete(tunnel); site.destroy(); });
   } catch (e) {
     const refused = failure(e);
     refuse(refused.status === 401 ? 407 : refused.status, refused.message);

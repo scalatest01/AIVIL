@@ -129,5 +129,29 @@ allowed actions must include `shop.read`. From that folder:
 $env:AGENT_ID = "AGT-..."; $env:AGENT_KEY = "the-agent-key"; docker compose run --rm agent node /box/check.js
 ```
 
-Every line should say PASS. Until it has, do not tell anyone the box holds. To run your
+Every line should say PASS (set SHOP_KEY to any value first). Until it has, do not tell anyone the box holds. To run your
 own agent, change the `agent` service's image, files and command.
+
+## What the web gate promises, and what it does not
+
+**Set up as described below, an agent can act on a connected service only through
+the gate, and the gate sends nothing AIVIL did not approve.**
+
+Setup that the promise depends on:
+
+1. The agent runs in the locked box (no network but the gate). Not yet tested.
+2. The agent holds only its **agent** key. The gate refuses an admin key.
+3. Service keys are in the gate's environment only: never in the agent's files,
+   environment, prompt or mounted folders.
+4. Websites stay closed (no `"websites": true`).
+
+Not covered:
+
+- "Approved" means it broke none of your rules. A request no rule mentions is
+  approved, so set allowed actions and limits.
+- The amount is the field named in `amountFrom`. If the service works out its own
+  price and ignores that field, an agent could state a smaller one.
+- Reads are checked with amount 0. Only connect a service whose reads change nothing.
+- With `"websites": true` only the site's name is checked, not what is sent to it.
+- Whoever controls the computer running the gate controls the gate.
+- The MCP gate covers only the server behind it, not the agent's other tools.

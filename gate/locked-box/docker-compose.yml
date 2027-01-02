@@ -6,7 +6,7 @@ services:
     command: node /gate/web-gate.js /box/web-gate.json
     volumes: ["..:/gate:ro", ".:/box:ro"]
     environment:
-      SHOP_KEY: pretend-shop-key
+      SHOP_KEY: ${SHOP_KEY:?set SHOP_KEY, any value for the pretend shop}
     # The only service on both networks. Its state file needs somewhere to go.
     networks: [inside, outside]
     tmpfs: [/state]
@@ -14,11 +14,12 @@ services:
     image: node:22-alpine
     command: node /gate/demo-shop.js
     volumes: ["..:/gate:ro"]
-    environment: { SHOP_KEY: pretend-shop-key, ORDERS: /tmp/orders.jsonl, HOST: 0.0.0.0 }
+    environment: { SHOP_KEY: "${SHOP_KEY:?set SHOP_KEY}", ORDERS: /tmp/orders.jsonl, HOST: 0.0.0.0 }
     networks: [outside]
   agent:
     image: node:22-alpine
-    volumes: [".:/box:ro"]
+    # Only the check is visible. Never mount a folder that holds a service key.
+    volumes: ["./check.js:/box/check.js:ro"]
     environment:
       AGENT_ID: ${AGENT_ID:?set AGENT_ID}
       AGENT_KEY: ${AGENT_KEY:?set AGENT_KEY}
@@ -29,5 +30,10 @@ services:
     security_opt: ["no-new-privileges:true"]
 networks:
   # internal: no route to the internet or to the host's network.
-  inside: { internal: true }
+  # "isolated" also removes the host's own address from this network, so nothing
+  # listening on the host is reachable. Needs a recent Docker Engine.
+  inside:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
   outside: {}
