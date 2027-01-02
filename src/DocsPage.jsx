@@ -706,6 +706,9 @@ POST /agents/:id/tasks             { "name": "Send report", "after": ["task_id",
 POST /agents/:id/tasks/:task_id/start   -> work only when "proceed" is true
 # If a task it waits for fails, it is skipped and never starts.
 
+# Company Rules (dashboard) apply to every agent on top of its own rules:
+# a daily total for all agents together, an approval amount, blocked words and websites.
+
 # Delegation (only if you allowed this agent to delegate)
 POST /agents/:id/delegate          { "name": "Helper", "role": "Buyer", "policy": { "spending_limit": 20 } }
 # The helper gets its own key, never more rights than its parent, and a budget
