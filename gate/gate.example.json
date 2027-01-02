@@ -1,0 +1,6 @@
+{
+  "upstream": { "command": "node", "args": ["demo-mailbox.js"] },
+  "tools": {
+    "send_email": { "domainFrom": ["to", "cc", "bcc"] }
+  }
+}
