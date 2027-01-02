@@ -329,6 +329,7 @@ const AGENT_KEY_ROUTES = new Set([
   "POST /agents/:id/heartbeat",
   "POST /agents/:id/tasks",
   "POST /agents/:id/tasks/:taskId",
+  "POST /agents/:id/tasks/:taskId/start",
   // Only if its owner allowed it, and never with more than its own rules.
   "POST /agents/:id/delegate",
 ]);

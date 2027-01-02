@@ -701,6 +701,11 @@ await aivil.reactivate("AGT-ID", "Reviewed and cleared")`}</Code>
 POST /agents/:id/tasks             { "name": "Send invoices" } -> { "task_id": "..." }
 POST /agents/:id/tasks/:task_id    { "status": "done", "cost_usd": 0.12 }
 
+# Tasks run at the same time unless one says it must wait
+POST /agents/:id/tasks             { "name": "Send report", "after": ["task_id", "task_id"] }
+POST /agents/:id/tasks/:task_id/start   -> work only when "proceed" is true
+# If a task it waits for fails, it is skipped and never starts.
+
 # Delegation (only if you allowed this agent to delegate)
 POST /agents/:id/delegate          { "name": "Helper", "role": "Buyer", "policy": { "spending_limit": 20 } }
 # The helper gets its own key, never more rights than its parent, and a budget
