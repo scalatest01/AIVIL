@@ -254,6 +254,7 @@ const POLICY_FIELDS = {
   enforcement_mode:            (v) => ["strict", "balanced", "permissive", "custom"].includes(v),
   rogue_detection:             (v) => ["automatic", "manual"].includes(v),
   max_requests_per_hour:       (v) => Number.isInteger(v) && v >= 0 && v <= 1e6,
+  daily_cost_limit:            isMoney,
 };
 
 // Returns what is wrong with a policy sent by a client, or null.
@@ -323,6 +324,10 @@ const AGENT_KEY_ROUTES = new Set([
   "GET /agents/:id/approvals/:approvalId",
   "POST /agents/:id/approvals/:approvalId/claim",
   "POST /agents/:id/approvals/:approvalId/result",
+  // Its own activity.
+  "POST /agents/:id/heartbeat",
+  "POST /agents/:id/tasks",
+  "POST /agents/:id/tasks/:taskId",
 ]);
 const agentKeyForbidden = (res) => res.status(403).json({
   error: "An agent key can only submit audits for its own agent and read its details. Use an admin key for this.",
@@ -364,6 +369,9 @@ const requireApiKey = async (req, res, next) => {
   req.keyAgentId = keyData.agent_id;
   next();
 };
+
+require("./tasks")(app, { supabase, must, requireApiKey, limiter: auditLimiter, fireWebhook,
+  sign: (text) => crypto.createHmac("sha256", SIGNING_SECRET).update(text).digest("hex") });
 
 // ─── HEALTH ───────────────────────────────────────────────────────────────────
 app.get("/", (req, res) => res.json({ name: "AIVIL API", version: "1.0.2", status: "live" }));
@@ -1447,7 +1455,7 @@ app.post("/webhooks/register", requireApiKey, async (req, res) => {
   // One statement: without the new column nothing is changed.
   const result = await supabase.from("developers").update({
     webhook_url: url,
-    webhook_events: events || ["agent.suspended", "audit.blocked"],
+    webhook_events: events || ["agent.suspended", "audit.blocked", "task.failed"],
   }).eq("id", req.developerId).select("webhook_secret_version");
   if (missingSecretColumn(result.error)) return webhooksUnavailable(res);
   const { data } = must(result);

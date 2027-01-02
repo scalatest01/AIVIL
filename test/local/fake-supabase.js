@@ -214,7 +214,7 @@ async function start(serviceKey) {
         }
       } catch (e) {
         errors.push(`${req.method} ${req.url}: ${e.message}`);
-        out = { status: 400, data: { message: e.message } };
+        out = { status: 400, data: { code: e.code, message: e.message } };
       }
       res.writeHead(out.status, { "content-type": "application/json", ...out.headers });
       res.end(out.data === undefined ? "" : JSON.stringify(out.data));

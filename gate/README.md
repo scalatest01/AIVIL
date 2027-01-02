@@ -119,3 +119,15 @@ charge. Only JSON request bodies are accepted. The action types AIVIL sees are
 - The gate listens on this computer only, over plain HTTP. Do not open it to a network
   without HTTPS in front.
 - One audit is used per request, and one per website connection.
+
+## Locked box (not yet tested: needs Docker)
+
+`locked-box/` runs the agent on a network whose only way out is the gate. The agent's
+allowed actions must include `shop.read`. From that folder:
+
+```powershell
+$env:AGENT_ID = "AGT-..."; $env:AGENT_KEY = "the-agent-key"; docker compose run --rm agent node /box/check.js
+```
+
+Every line should say PASS. Until it has, do not tell anyone the box holds. To run your
+own agent, change the `agent` service's image, files and command.

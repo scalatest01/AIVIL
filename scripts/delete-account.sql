@@ -29,6 +29,7 @@ BEGIN
   DELETE FROM public.policy_history
    WHERE agent_id IN (SELECT id FROM public.agents WHERE developer_id = dev);
   DELETE FROM public.api_keys WHERE developer_id = dev;
+  DELETE FROM public.agent_tasks WHERE developer_id = dev;
   DELETE FROM public.agents WHERE developer_id = dev;
   DELETE FROM public.developers WHERE id = dev;
 

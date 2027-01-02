@@ -1,0 +1,33 @@
+# The agent's only network leads to the gate. NOT YET TESTED: run check.js first.
+#   AGENT_ID=AGT-... AGENT_KEY=... docker compose run --rm agent node /box/check.js
+services:
+  gate:
+    image: node:22-alpine
+    command: node /gate/web-gate.js /box/web-gate.json
+    volumes: ["..:/gate:ro", ".:/box:ro"]
+    environment:
+      SHOP_KEY: pretend-shop-key
+    # The only service on both networks. Its state file needs somewhere to go.
+    networks: [inside, outside]
+    tmpfs: [/state]
+  shop:
+    image: node:22-alpine
+    command: node /gate/demo-shop.js
+    volumes: ["..:/gate:ro"]
+    environment: { SHOP_KEY: pretend-shop-key, ORDERS: /tmp/orders.jsonl, HOST: 0.0.0.0 }
+    networks: [outside]
+  agent:
+    image: node:22-alpine
+    volumes: [".:/box:ro"]
+    environment:
+      AGENT_ID: ${AGENT_ID:?set AGENT_ID}
+      AGENT_KEY: ${AGENT_KEY:?set AGENT_KEY}
+    depends_on: [gate, shop]
+    networks: [inside]
+    cap_drop: [ALL]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+networks:
+  # internal: no route to the internet or to the host's network.
+  inside: { internal: true }
+  outside: {}

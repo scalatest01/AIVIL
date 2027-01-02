@@ -567,6 +567,25 @@ module.exports = [
     await h.shot("83-security-no-score");
   }),
 
+  test("activity: tasks, a cost limit and stop all", async (h) => {
+    const { admin, ids: [id] } = await start(h, "Atlas");
+    const task = (await h.server.call("POST", `/agents/${id}/tasks`, { key: admin, body: { name: "Send invoices" } })).body.task_id;
+    await nav(h, "Activity");
+    await see(h.page, "Send invoices");
+    await button(h.page, "CLOSE").click();
+    await see(h.page, "Closed by the owner");
+    await h.page.getByLabel("Daily cost limit for Atlas").fill("2");
+    await h.page.getByRole("button", { name: "SET", exact: true }).click();
+    await see(h.page, "limit: $2");
+    await button(h.page, "STOP ALL AGENTS").click();
+    await button(h.page, "YES, STOP ALL").click();
+    await see(h.page, "SUSPENDED");
+    await h.shot("84-activity");
+    const agent = (await h.server.call("GET", `/agents/${id}`, { key: admin })).body.agent;
+    assert.deepEqual([agent.status, agent.policy.daily_cost_limit], ["suspended", 2]);
+    assert.ok(task);
+  }),
+
   test("demo mode: sample data, read-only, survives reload, exit", async (h) => {
     await h.goto("/app");
     await button(h.page, /EXPLORE LIVE DEMO/).click();
