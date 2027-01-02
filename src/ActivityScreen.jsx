@@ -17,6 +17,7 @@ export default function ActivityScreen({ api, apiKey, agents, onRefresh }) {
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [limits, setLimits] = useState({});
+  const [count, setCount] = useState(50);
 
   const load = useCallback(async () => {
     try {
@@ -68,7 +69,8 @@ export default function ActivityScreen({ api, apiKey, agents, onRefresh }) {
           </div>
         ))}
       </div>
-      {view.agents.map((a) => {
+      {/* Agents that need attention first, and not all of them at once. */}
+      {[...view.agents].sort((x, y) => y.suggestions.length - x.suggestions.length).slice(0, count).map((a) => {
         const policy = agents.find((x) => x.id === a.id)?.policy;
         const limit = policy?.daily_cost_limit;
         return (
@@ -79,7 +81,10 @@ export default function ActivityScreen({ api, apiKey, agents, onRefresh }) {
               {a.success_rate !== null && ` · Success: ${a.success_rate}%`} · Cost: ${a.cost_30d.toFixed(2)}
               <br/>Last 30 days: {a.avg_minutes === null ? "no finished tasks yet" : `${a.avg_minutes} min per task · $${a.cost_per_done.toFixed(2)} per finished task`}
               {a.trend && ` · ${a.trend === "same" ? "About the same as" : a.trend === "better" ? "Better than" : "Worse than"} the 15 days before`}
+              {a.borrowed_today > 0 && <><br/>Borrowed ${a.borrowed_today.toFixed(2)} today from the agent it works for</>}
+              {a.lent_today > 0 && <><br/>Lent ${a.lent_today.toFixed(2)} today to its helpers</>}
             </div>
+            {a.suggestions.map((s) => <div key={s} style={{ ...mono, color:C.gold, marginTop:6 }}>Suggestion: {s}</div>)}
             <form style={{ display:"flex", gap:8, marginTop:8, alignItems:"center", flexWrap:"wrap" }} onSubmit={(e) => {
               e.preventDefault();
               const value = Number(limits[a.id]);
@@ -92,10 +97,16 @@ export default function ActivityScreen({ api, apiKey, agents, onRefresh }) {
               <button type="button" style={button(C.textDim)} onClick={() => change("PATCH", `/agents/${a.id}/policy`, { policy:{ can_delegate:!policy?.can_delegate }, change_reason:"Delegation setting" })}>
                 {policy?.can_delegate ? "STOP IT DELEGATING" : "LET IT DELEGATE"}
               </button>
+              {(policy?.can_delegate || policy?.share_budget) && (
+                <button type="button" style={button(C.textDim)} onClick={() => change("PATCH", `/agents/${a.id}/policy`, { policy:{ share_budget:!policy?.share_budget }, change_reason:"Budget sharing setting" })}>
+                  {policy?.share_budget ? "STOP SHARING BUDGET" : "SHARE BUDGET WITH HELPERS"}
+                </button>
+              )}
             </form>
           </div>
         );
       })}
+      {view.agents.length > count && <button style={button(C.gold)} onClick={() => setCount(count + 50)}>SHOW MORE AGENTS ({view.agents.length - count})</button>}
       <div style={{ ...box, marginTop:10 }}>
         <div style={{ ...mono, color:C.textDim, letterSpacing:2, marginBottom:10 }}>RECENT TASKS</div>
         {!view.tasks.length && <div style={{ ...mono, color:C.textDim }}>No tasks reported yet. See Docs, API Reference, to have your agent report them.</div>}

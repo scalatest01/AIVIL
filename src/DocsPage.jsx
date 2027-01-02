@@ -713,7 +713,9 @@ POST /agents/:id/tasks/:task_id/start   -> work only when "proceed" is true
 POST /agents/:id/delegate          { "name": "Helper", "role": "Buyer", "policy": { "spending_limit": 20 } }
 # The helper gets its own key, never more rights than its parent, and a budget
 # taken out of the parent's. Stopping the parent stops the helper.
-# A stopped helper's budget goes back to the agent it works for, and it restarts with $0.`}</Code>
+# A stopped helper's budget goes back to the agent it works for, and it restarts with $0.
+# With "share budget" on, a helper that runs short borrows the parent's unused budget
+# until midnight UTC, only for actions that need no approval.`}</Code>
             <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:24 }}>
               API: <code style={{ color:C.blue, fontFamily:"'JetBrains Mono',monospace" }}>https://api.aivildev.com</code>
               &nbsp;&nbsp;·&nbsp;&nbsp;
