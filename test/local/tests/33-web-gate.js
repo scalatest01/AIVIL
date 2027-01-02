@@ -4,7 +4,7 @@ const os = require("os");
 const path = require("path");
 const http = require("http");
 const net = require("net");
-const { spawn } = require("child_process");
+const { spawn, execFile } = require("child_process");
 const { boot, assert, ROOT } = require("../helpers");
 
 const PASSWORD = "local-test-password";
@@ -59,7 +59,7 @@ const scenario = (fn, { policy = POLICY, allowLocal = true, websites = true } = 
       const answer = await res.text();
       return { status: res.status, body: answer.startsWith("{") ? JSON.parse(answer) : answer };
     };
-    const placed = () => fs.existsSync(orders) ? fs.readFileSync(orders, "utf8").trim().split("\n").map(JSON.parse) : [];
+    const placed = () => fs.existsSync(orders) ? fs.readFileSync(orders, "utf8").trim().split("\n").map((line) => { const { at, ...order } = JSON.parse(line); return order; }) : [];
     const approve = (id) => s.call("POST", `/approvals/${id}/approve`, { key: owner, body: { password: PASSWORD } });
     // The status line an HTTPS client would get from the proxy.
     const connect = (target, as = agent) => new Promise((resolve, reject) => {
@@ -172,6 +172,28 @@ module.exports = [
     const done = await Promise.race([closed, new Promise((r) => setTimeout(() => r(false), 5000))]);
     socket.destroy();
     assert.equal(done, true, "the tunnel stayed open after the agent was stopped");
+  })],
+
+  ["the comparison finds an order that went around the gate", scenario(async ({ s, dir, admin, agent, call, approve, shop }) => {
+    const orders = path.join(dir, "orders.jsonl");
+    const compare = (key = admin) => new Promise((resolve) => execFile(process.execPath, [path.join(GATE, "compare.js"), orders, "shop"],
+      { env: { ...process.env, AIVIL_ADMIN_KEY: key, AIVIL_URL: s.url } }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, out: stdout + stderr })));
+    await call("POST", "/s/shop/orders", { body: ORDER });
+    const held = await call("POST", "/s/shop/orders", { body: BIG });
+    await approve(held.body.approval_id);
+    await call("POST", `/aivil/check/${held.body.approval_id}`);
+    let result = await compare();
+    assert.equal(result.code, 0, result.out);
+    assert.match(result.out, /2 orders checked.*2 have an approval, 0 do not/);
+
+    // The bypass: someone with the shop's key orders without the gate. It looks
+    // exactly like the approved order, but one approval covers one order.
+    await fetch(`http://127.0.0.1:${shop}/orders`, { method: "POST", headers: { authorization: "Bearer shop-secret" }, body: JSON.stringify(ORDER) });
+    result = await compare();
+    assert.equal(result.code, 1, result.out);
+    assert.match(result.out, /NOT APPROVED: .*"item":"box"/);
+    assert.match(result.out, /3 orders checked.*2 have an approval, 1 do not/);
+    assert.equal((await compare(agent.key)).code, 2, "an agent key read the proof record");
   })],
 
   ["when AIVIL cannot be reached nothing goes through", scenario(async ({ call, connect, placed, restart, site }) => {

@@ -35,6 +35,7 @@ const search = { action: { type: "search" } };
 const adminRoutes = (id, keyId) => [
   ["POST", "/agents", { name: "Extra", role: "r", owner: "o" }],
   ["GET", "/agents"],
+  ["GET", "/audit/approved"],
   ["GET", `/agents/${id}/audit`],
   ["PATCH", `/agents/${id}/policy`, { policy: { spending_limit: 1000000 } }],
   ["POST", `/agents/${id}/suspend`, {}],

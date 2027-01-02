@@ -1392,6 +1392,24 @@ app.post("/agents/:id/approvals/:approvalId/result", auditLimiter, requireApiKey
   })(req, res);
 });
 
+// Everything AIVIL gave permission for: requests it approved, and escalated ones
+// the owner approved that the agent then claimed. For comparing with a service's
+// own records. Admin keys only.
+app.get("/audit/approved", requireApiKey, async (req, res) => {
+  const since = req.query.since ?? new Date(Date.now() - 30 * 86400000).toISOString();
+  if (typeof since !== "string" || Number.isNaN(Date.parse(since))) return badRequest(res, "since must be a date");
+  if (req.isDemo) return res.json({ success: true, demo: true, complete: true, approved: [] });
+  const from = new Date(since).toISOString();
+  const { data: logs } = must(await supabase.from("audit_log").select("agent_id, action_type, action_amount, action_description, created_at")
+    .eq("developer_id", req.developerId).eq("verdict", "APPROVED").gte("created_at", from).order("created_at", { ascending: false }).limit(1000));
+  const { data: claims } = must(await supabase.from("approval_requests").select("agent_id, action_type, action_amount, action_description, claimed_at")
+    .eq("developer_id", req.developerId).in("state", ["claimed", "reported_executed", "reported_failed"]).gte("claimed_at", from)
+    .order("claimed_at", { ascending: false }).limit(1000));
+  const shown = (r, at) => ({ agent_id: r.agent_id, type: r.action_type, amount: Number(r.action_amount), description: r.action_description, at: new Date(at).toISOString() });
+  res.json({ success: true, complete: logs.length < 1000 && claims.length < 1000,
+    approved: [...logs.map((r) => shown(r, r.created_at)), ...claims.map((r) => shown(r, r.claimed_at))] });
+});
+
 app.get("/agents/:id/audit", requireApiKey, async (req, res) => {
   if (req.isDemo && !demoAgent(req.params.id)) return notDemoAgent(res);
   if (req.isDemo) return res.json({ success: true, demo: true, logs: [

@@ -132,6 +132,19 @@ $env:AGENT_ID = "AGT-..."; $env:AGENT_KEY = "the-agent-key"; docker compose run 
 Every line should say PASS (set SHOP_KEY to any value first). Until it has, do not tell anyone the box holds. To run your
 own agent, change the `agent` service's image, files and command.
 
+## Proving nothing went around it
+
+Export what the service itself received, one JSON object per line (the fields sent
+to it, plus `at` if it records the time), and compare with AIVIL's approvals:
+
+```powershell
+$env:AIVIL_ADMIN_KEY = "your-admin-key"; node compare.js orders.jsonl shop
+```
+
+Any line printed as `NOT APPROVED` reached the service without its own approval.
+Run it yourself, never from the agent's computer. It needs the server version that
+has `/audit/approved`.
+
 ## What the web gate promises, and what it does not
 
 **Set up as described below, an agent can act on a connected service only through
