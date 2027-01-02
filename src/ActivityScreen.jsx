@@ -69,12 +69,13 @@ export default function ActivityScreen({ api, apiKey, agents, onRefresh }) {
         ))}
       </div>
       {view.agents.map((a) => {
-        const limit = agents.find((x) => x.id === a.id)?.policy?.daily_cost_limit;
+        const policy = agents.find((x) => x.id === a.id)?.policy;
+        const limit = policy?.daily_cost_limit;
         return (
           <div key={a.id} style={{ ...box, marginBottom:10 }}>
             <div style={{ color:C.text, fontSize:14, marginBottom:4 }}>{a.name} <span style={{ ...mono, color:a.status === "active" ? C.green : C.red }}>{a.status.toUpperCase()}</span></div>
             <div style={{ ...mono, color:C.textDim, lineHeight:1.8 }}>
-              Owner: {a.owner} · Last heard from: {ago(a.last_seen)} · Running: {a.running} · Done: {a.done} · Failed: {a.failed}
+              {a.parent_id && `Helper of ${name(a.parent_id)} · Daily budget $${policy?.spending_limit} · `}Owner: {a.owner} · Last heard from: {ago(a.last_seen)} · Running: {a.running} · Done: {a.done} · Failed: {a.failed}
               {a.success_rate !== null && ` · Success: ${a.success_rate}%`} · Cost: ${a.cost_30d.toFixed(2)}
             </div>
             <form style={{ display:"flex", gap:8, marginTop:8, alignItems:"center", flexWrap:"wrap" }} onSubmit={(e) => {
@@ -86,6 +87,9 @@ export default function ActivityScreen({ api, apiKey, agents, onRefresh }) {
               <input aria-label={`Daily cost limit for ${a.name}`} type="number" min="0" step="0.01" value={limits[a.id] ?? ""} onChange={(e) => setLimits({ ...limits, [a.id]:e.target.value })}
                 style={{ ...mono, width:90, background:"#04060c", border:`1px solid ${C.border}`, borderRadius:4, color:C.text, padding:"6px 8px" }}/>
               <button style={button(C.gold)}>SET</button>
+              <button type="button" style={button(C.textDim)} onClick={() => change("PATCH", `/agents/${a.id}/policy`, { policy:{ can_delegate:!policy?.can_delegate }, change_reason:"Delegation setting" })}>
+                {policy?.can_delegate ? "STOP IT DELEGATING" : "LET IT DELEGATE"}
+              </button>
             </form>
           </div>
         );

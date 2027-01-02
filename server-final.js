@@ -255,6 +255,7 @@ const POLICY_FIELDS = {
   rogue_detection:             (v) => ["automatic", "manual"].includes(v),
   max_requests_per_hour:       (v) => Number.isInteger(v) && v >= 0 && v <= 1e6,
   daily_cost_limit:            isMoney,
+  can_delegate:                (v) => typeof v === "boolean",
 };
 
 // Returns what is wrong with a policy sent by a client, or null.
@@ -328,6 +329,8 @@ const AGENT_KEY_ROUTES = new Set([
   "POST /agents/:id/heartbeat",
   "POST /agents/:id/tasks",
   "POST /agents/:id/tasks/:taskId",
+  // Only if its owner allowed it, and never with more than its own rules.
+  "POST /agents/:id/delegate",
 ]);
 const agentKeyForbidden = (res) => res.status(403).json({
   error: "An agent key can only submit audits for its own agent and read its details. Use an admin key for this.",
@@ -372,6 +375,13 @@ const requireApiKey = async (req, res, next) => {
 
 require("./tasks")(app, { supabase, must, requireApiKey, limiter: auditLimiter, fireWebhook,
   sign: (text) => crypto.createHmac("sha256", SIGNING_SECRET).update(text).digest("hex") });
+
+const delegation = require("./delegation");
+delegation(app, { supabase, must, requireApiKey, limiter: auditLimiter, policyError, validStr,
+  planLimit: (developer) => PLAN_LIMITS[developer?.plan || "free"]?.agents ?? PLAN_LIMITS.free.agents,
+  generateAgentId: (...a) => generateAgentId(...a), realHash: (...a) => realHash(...a), generateApiKey: (...a) => generateApiKey(...a),
+  newPublicKey: () => crypto.generateKeyPairSync("ec", { namedCurve: "P-256", publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" } }).publicKey });
 
 // ─── HEALTH ───────────────────────────────────────────────────────────────────
 app.get("/", (req, res) => res.json({ name: "AIVIL API", version: "1.0.2", status: "live" }));
@@ -550,6 +560,8 @@ app.post("/agents", requireApiKey, async (req, res) => {
     rogue_detection: policy?.rogue_detection ?? "automatic",
     max_requests_per_hour: policy?.max_requests_per_hour ?? 200,
     jurisdiction: jurisdiction || "Delaware_USA",
+    ...(policy?.daily_cost_limit !== undefined && { daily_cost_limit: policy.daily_cost_limit }),
+    ...(policy?.can_delegate !== undefined && { can_delegate: policy.can_delegate }),
   };
 
   const { data: agent, error } = await supabase.from("agents").insert({
@@ -618,6 +630,24 @@ app.get("/agents/:id", requireApiKey, async (req, res) => {
   res.json({ success: true, agent: shownAgent(agent) });
 });
 
+// A parent's tighter rules reach its helpers, and theirs. A helper left with
+// nothing it may do is suspended, because an empty list would mean "anything".
+const tightenHelpers = async (parentId, parentPolicy, newLimit, developerId) => {
+  const { data: helpers } = must(await supabase.from("agents").select("id, policy").eq("parent_id", parentId).eq("developer_id", developerId));
+  for (const h of helpers) {
+    const limit = Math.min(h.policy.spending_limit ?? 100, newLimit ?? Infinity);
+    const next = { ...delegation.tighten(parentPolicy, { ...h.policy, spending_limit: limit }), version: nextPolicyVersion() };
+    const emptied = ["allowed_actions", "allowed_domains", "allowed_topics"].some((f) => h.policy[f]?.length && parentPolicy[f]?.length && !next[f].length);
+    if (emptied) {
+      must(await supabase.from("agents").update({ status: "suspended" }).eq("id", h.id).eq("status", "active"));
+      continue;
+    }
+    must(await supabase.from("agents").update({ policy: next }).eq("id", h.id));
+    must(await supabase.from("policy_history").insert({ agent_id: h.id, version: next.version, policy: next, changed_by: developerId, change_reason: "Parent's rules changed" }));
+    await tightenHelpers(h.id, next, undefined, developerId);
+  }
+};
+
 app.patch("/agents/:id/policy", requireApiKey, async (req, res) => {
   const { policy, change_reason } = req.body;
   if (!isObject(policy) || Object.keys(policy).length === 0) return res.status(400).json({ error: "policy object required" });
@@ -625,7 +655,7 @@ app.patch("/agents/:id/policy", requireApiKey, async (req, res) => {
   if (invalidPolicy) return badRequest(res, invalidPolicy);
 
   if (!optionalStr(change_reason, 1000)) return badRequest(res, "change_reason must be text of up to 1000 characters");
-  const { data: agent } = must(await supabase.from("agents").select("policy, policy_updated_at").eq("id", req.params.id).eq("developer_id", req.developerId).single());
+  const { data: agent } = must(await supabase.from("agents").select("policy, policy_updated_at, parent_id").eq("id", req.params.id).eq("developer_id", req.developerId).single());
   if (!agent) return res.status(404).json({ error: "Agent not found" });
 
   // 24-hour change lock — enforced server-side
@@ -635,6 +665,12 @@ app.patch("/agents/:id/policy", requireApiKey, async (req, res) => {
   }
 
   const newPolicy = { ...agent.policy, ...policy, version: nextPolicyVersion() };
+  if (agent.parent_id) {
+    const { data: parent } = must(await supabase.from("agents").select("policy").eq("id", agent.parent_id).single());
+    const tooMuch = policy.spending_limit > (agent.policy.spending_limit ?? 100)
+      ? "A helper's budget comes from its parent: delegate a new helper for more" : delegation.exceeds(parent.policy, newPolicy, true);
+    if (tooMuch) return res.status(403).json({ error: tooMuch, code: "MORE_THAN_PARENT" });
+  }
   const now = new Date().toISOString();
 
   // Claim the change first. Of two edits made from the same reading only one gets
@@ -653,6 +689,7 @@ app.patch("/agents/:id/policy", requireApiKey, async (req, res) => {
   const { error: updateErr } = await supabase.from("agents").update({ policy: newPolicy }).eq("id", req.params.id);
   if (updateErr) { await release(); throw new Error(`Policy update failed: ${updateErr.message}`); }
 
+  await tightenHelpers(req.params.id, newPolicy, policy.spending_limit, req.developerId);
   res.json({ success: true, policy: newPolicy });
 });
 
@@ -680,9 +717,13 @@ app.post("/agents/:id/suspend", requireApiKey, async (req, res) => {
 app.post("/agents/:id/reactivate", requireApiKey, async (req, res) => {
   const { reason } = req.body;
   if (!optionalStr(reason, 1000)) return badRequest(res, "reason must be text of up to 1000 characters");
-  const { data: agent } = must(await supabase.from("agents").select("id, status").eq("id", req.params.id).eq("developer_id", req.developerId).single());
+  const { data: agent } = must(await supabase.from("agents").select("id, status, parent_id").eq("id", req.params.id).eq("developer_id", req.developerId).single());
   if (!agent) return res.status(404).json({ error: "Agent not found or not yours" });
   if (agent.status === "retired") return res.status(400).json({ error: "Retired agents cannot be reactivated" });
+  if (agent.parent_id) {
+    const { data: parent } = must(await supabase.from("agents").select("status").eq("id", agent.parent_id).single());
+    if (parent?.status !== "active") return res.status(409).json({ error: "Reactivate the agent it works for first" });
+  }
 
   must(await supabase.from("audit_log").insert({
     agent_id: req.params.id, developer_id: req.developerId,

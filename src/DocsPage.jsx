@@ -699,7 +699,12 @@ await aivil.reactivate("AGT-ID", "Reviewed and cleared")`}</Code>
             </p>
             <Code lang="text">{`POST /agents/:id/heartbeat          -> { "proceed": false } once the agent is stopped
 POST /agents/:id/tasks             { "name": "Send invoices" } -> { "task_id": "..." }
-POST /agents/:id/tasks/:task_id    { "status": "done", "cost_usd": 0.12 }`}</Code>
+POST /agents/:id/tasks/:task_id    { "status": "done", "cost_usd": 0.12 }
+
+# Delegation (only if you allowed this agent to delegate)
+POST /agents/:id/delegate          { "name": "Helper", "role": "Buyer", "policy": { "spending_limit": 20 } }
+# The helper gets its own key, never more rights than its parent, and a budget
+# taken out of the parent's. Stopping the parent stops the helper.`}</Code>
             <p style={{ fontSize:14, color:C.textMid, lineHeight:1.8, marginBottom:24 }}>
               API: <code style={{ color:C.blue, fontFamily:"'JetBrains Mono',monospace" }}>https://api.aivildev.com</code>
               &nbsp;&nbsp;·&nbsp;&nbsp;

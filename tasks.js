@@ -76,7 +76,7 @@ module.exports = (app, { supabase, must, requireApiKey, limiter, fireWebhook, si
 
   app.get("/activity", requireApiKey, async (req, res) => {
     if (req.isDemo) return res.json({ success: true, demo: true, agents: [], tasks: [] });
-    const { data: agents } = must(await supabase.from("agents").select("id, name, owner, status, last_seen_at")
+    const { data: agents } = must(await supabase.from("agents").select("id, name, owner, status, last_seen_at, parent_id")
       .eq("developer_id", req.developerId).order("born_at", { ascending: false }));
     const { data: tasks } = must(await supabase.from("agent_tasks").select("id, agent_id, name, status, cost_usd, note, started_at, finished_at")
       .eq("developer_id", req.developerId).gte("started_at", new Date(Date.now() - 30 * DAY).toISOString())
