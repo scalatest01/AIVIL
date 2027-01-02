@@ -90,6 +90,50 @@ module.exports = [
     for (const x of [id, child, grand]) assert.equal((await agent(x)).status, "suspended");
   })],
 
+  ["a stopped helper's budget goes back, and what it spent stays spent", setup(async ({ s, admin, id, delegate, agent, ask, key }) => {
+    const stop = (x, how = "suspend") => s.call("POST", `/agents/${x}/${how}`, { key: admin, body: {} });
+    const limit = async (x) => (await agent(x)).policy.spending_limit;
+    const r = await delegate({ spending_limit: 40 });
+    const child = r.body.agent.id;
+    assert.equal((await ask(child, r.body.api_key, { ...BUY, amount: 25 })).verdict.status, "APPROVED");
+    await stop(child);
+    assert.deepEqual([await limit(id), await limit(child)], [100, 0]);
+    assert.equal((await ask(id, key, { ...BUY, amount: 45 })).verdict.status, "APPROVED");
+    assert.equal((await ask(id, key, { ...BUY, amount: 35 })).verdict.status, "BLOCKED", "the helper's $25 was spent twice");
+
+    await stop(child, "reactivate");
+    await stop(child);
+    await stop(child, "retire");
+    assert.equal(await limit(id), 100, "given back twice");
+  })],
+
+  // Two ways per test: the free plan allows five agents.
+  ...[["the helper", "the top"], ["everything", "the middle by retiring"]].map((ways) => [`budgets come back up a chain when stopping ${ways.join(" or ")}`, setup(async ({ s, admin, id, delegate, agent }) => {
+    const limit = async (x) => (await agent(x)).policy.spending_limit;
+    const chain = async () => {
+      const r = await delegate({ spending_limit: 30, can_delegate: true });
+      const child = r.body.agent.id;
+      const grand = (await delegate({ spending_limit: 10 }, r.body.api_key, child)).body.agent.id;
+      return [child, grand];
+    };
+    for (const how of ways) {
+      const [child, grand] = await chain();
+      const r = how === "everything" ? await s.call("POST", "/agents/suspend-all", { key: admin, body: {} })
+        : await s.call("POST", `/agents/${how === "the top" ? id : child}/${how.endsWith("retiring") ? "retire" : "suspend"}`, { key: admin, body: {} });
+      assert.equal(r.status, 200, how + r.text);
+      assert.deepEqual([await limit(id), await limit(child), await limit(grand)], [100, 0, 0], how);
+      await s.call("POST", `/agents/${id}/reactivate`, { key: admin, body: {} });
+    }
+  })]),
+
+  ["schema.sql and migration 011 agree, and it runs twice", setup(async ({ s }) => {
+    const text = (file) => fs.readFileSync(path.join(ROOT, file), "utf8").replace(/\r\n/g, "\n");
+    const cut = (t) => t.slice(t.indexOf("-- BEGIN return_budget"), t.indexOf("-- END return_budget"));
+    assert.equal(cut(text("schema.sql")), cut(text("migrations/011_return_budget.sql")));
+    await s.supabase.db.exec(text("migrations/011_return_budget.sql"));
+    await s.supabase.db.exec(text("migrations/011_return_budget.sql"));
+  })],
+
   ["schema.sql and migration 010 agree, and the migration runs twice", setup(async ({ s }) => {
     const text = (file) => fs.readFileSync(path.join(ROOT, file), "utf8").replace(/\r\n/g, "\n");
     const cut = (t) => t.slice(t.indexOf("-- BEGIN delegation"), t.indexOf("-- END delegation"));
