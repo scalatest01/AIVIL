@@ -60,3 +60,62 @@ as costing nothing, so set it for every tool that spends money.
   characters is refused. Long emails are refused.
 - Every call uses one audit from your monthly limit.
 - A waiting approval works once and expires after 24 hours.
+
+# Web gate (prototype)
+
+For agents that do not use MCP. The agent sends its web requests to the gate.
+
+- **Connected services** (`/s/<name>/<path>`): the gate holds the service's key, AIVIL
+  checks the whole request, and an escalated one waits for you.
+- **Other websites**: the agent uses the gate as its HTTP proxy. Only the site's name is
+  seen, so it is opened or refused. Nothing is decrypted.
+
+## Try it with the pretend shop
+
+Nothing is bought. In the AIVIL dashboard create an agent with a daily limit of 500,
+approval from 100, and an agent key. Then, in this folder, in PowerShell:
+
+```powershell
+Copy-Item web-gate.example.json web-gate.json
+$env:SHOP_KEY = "pretend-shop-key"; node demo-shop.js
+```
+
+In a second window:
+
+```powershell
+$env:SHOP_KEY = "pretend-shop-key"; node web-gate.js web-gate.json
+```
+
+In a third window, acting as the agent (`curl.exe` asks for nothing else):
+
+```powershell
+curl.exe -u "AGT-...:the-agent-key" http://127.0.0.1:8787/s/shop/orders -H "content-type: application/json" -d '{\"item\":\"box\",\"quantity\":2,\"total\":10}'
+```
+
+A total of 10 is ordered at once. Order 1 `printer` for 120 and the answer is
+`waiting` with an `approval_id`. Approve it in the dashboard, then:
+
+```powershell
+curl.exe -u "AGT-...:the-agent-key" -X POST http://127.0.0.1:8787/aivil/check/THE-APPROVAL-ID
+```
+
+For other websites, set `HTTPS_PROXY` and `HTTP_PROXY` to
+`http://AGT-...:the-agent-key@127.0.0.1:8787`. Not every program obeys these.
+
+## Connect a real service
+
+In `web-gate.json`, give its address, the header that holds its key, and the body field
+with the money amount (`amountFrom`). That field must be the total the service will
+charge. Only JSON request bodies are accepted. The action types AIVIL sees are
+`<name>.read` and `<name>.write`, and `visit_site` for other websites.
+
+## Limits
+
+- The agent must have no other way out. If it has the service's key or an open network,
+  it can go around the gate. A firewall that lets the agent's machine reach only the gate
+  closes that.
+- `GET` requests count as costing nothing. A service that spends money on a `GET` must not
+  be connected.
+- The gate listens on this computer only, over plain HTTP. Do not open it to a network
+  without HTTPS in front.
+- One audit is used per request, and one per website connection.
