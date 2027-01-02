@@ -570,10 +570,13 @@ module.exports = [
   test("activity: tasks, a cost limit and stop all", async (h) => {
     const { admin, ids: [id] } = await start(h, "Atlas");
     const task = (await h.server.call("POST", `/agents/${id}/tasks`, { key: admin, body: { name: "Send invoices" } })).body.task_id;
+    await h.server.call("POST", `/agents/${id}/tasks`, { key: admin, body: { name: "File receipts", after: [task] } });
     await nav(h, "Activity");
     await see(h.page, "Send invoices");
+    await see(h.page, "Waits for: Send invoices");
     await button(h.page, "CLOSE").click();
     await see(h.page, "Closed by the owner");
+    await see(h.page, 'Did not start: "Send invoices" did not finish');
     await h.page.getByLabel("Daily cost limit for Atlas").fill("2");
     await h.page.getByRole("button", { name: "SET", exact: true }).click();
     await see(h.page, "limit: $2");

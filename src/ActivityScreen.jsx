@@ -75,8 +75,10 @@ export default function ActivityScreen({ api, apiKey, agents, onRefresh }) {
           <div key={a.id} style={{ ...box, marginBottom:10 }}>
             <div style={{ color:C.text, fontSize:14, marginBottom:4 }}>{a.name} <span style={{ ...mono, color:a.status === "active" ? C.green : C.red }}>{a.status.toUpperCase()}</span></div>
             <div style={{ ...mono, color:C.textDim, lineHeight:1.8 }}>
-              {a.parent_id && `Helper of ${name(a.parent_id)} · Daily budget $${policy?.spending_limit} · `}Owner: {a.owner} · Last heard from: {ago(a.last_seen)} · Running: {a.running} · Done: {a.done} · Failed: {a.failed}
+              {a.parent_id && `Helper of ${name(a.parent_id)} · Daily budget $${policy?.spending_limit} · `}Owner: {a.owner} · Last heard from: {ago(a.last_seen)} · Running: {a.running} · Waiting: {a.waiting} · Done: {a.done} · Failed: {a.failed}
               {a.success_rate !== null && ` · Success: ${a.success_rate}%`} · Cost: ${a.cost_30d.toFixed(2)}
+              <br/>Last 30 days: {a.avg_minutes === null ? "no finished tasks yet" : `${a.avg_minutes} min per task · $${a.cost_per_done.toFixed(2)} per finished task`}
+              {a.trend && ` · ${a.trend === "same" ? "About the same as" : a.trend === "better" ? "Better than" : "Worse than"} the 15 days before`}
             </div>
             <form style={{ display:"flex", gap:8, marginTop:8, alignItems:"center", flexWrap:"wrap" }} onSubmit={(e) => {
               e.preventDefault();
@@ -102,12 +104,14 @@ export default function ActivityScreen({ api, apiKey, agents, onRefresh }) {
             <div style={{ minWidth:0, wordBreak:"break-word" }}>
               <div style={{ color:C.text, fontSize:12 }}>{t.name}</div>
               <div style={{ ...mono, color:C.textDim }}>{name(t.agent_id)} · {ago(t.started_at)}{t.note ? ` · ${t.note}` : ""}</div>
+              {t.after.length > 0 && <div style={{ ...mono, color:C.textDim }}>Waits for: {t.after.map((x) => `${x.name}${x.status === "done" ? " (done)" : ""}`).join(", ")}</div>}
             </div>
             <div style={{ display:"flex", gap:8, alignItems:"center" }}>
               <span style={{ ...mono, color:t.status === "failed" ? C.red : t.status === "done" ? C.green : C.gold }}>
-                {t.status === "running" && Date.now() - new Date(t.started_at).getTime() > 3600000 ? "STUCK?" : t.status.toUpperCase()}
+                {t.status === "running" && Date.now() - new Date(t.started_at).getTime() > 3600000 ? "STUCK?"
+                  : t.status === "waiting" && t.after.every((x) => x.status === "done") ? "READY" : t.status.toUpperCase()}
               </span>
-              {t.status === "running" && <button style={button(C.textDim)} onClick={() => change("POST", `/activity/tasks/${t.id}/close`, {})}>CLOSE</button>}
+              {(t.status === "running" || t.status === "waiting") && <button style={button(C.textDim)} onClick={() => change("POST", `/activity/tasks/${t.id}/close`, {})}>{t.status === "waiting" ? "CANCEL" : "CLOSE"}</button>}
             </div>
           </div>
         ))}

@@ -36,9 +36,12 @@ async function start(serviceKey) {
     const parts = [];
     for (const [column, filter] of params) {
       if (["select", "order", "limit", "columns"].includes(column)) continue;
-      const [, op, value] = filter.match(/^(eq|gte|lt|is)\.(.*)$/s) || [];
+      const [, op, value] = filter.match(/^(eq|gte|lt|is|in)\.(.*)$/s) || [];
       if (!op) throw new Error(`Unsupported filter: ${column}=${filter}`);
-      if (op === "is" && value === "null") parts.push(`${ident(column)} is null`);
+      if (op === "in") {
+        const list = value.replace(/^\(|\)$/g, "").split(",").map((v) => v.replace(/^"|"$/g, ""));
+        parts.push(`${ident(column)} in (${list.map((v) => `$${values.push(v)}`).join(", ")})`);
+      } else if (op === "is" && value === "null") parts.push(`${ident(column)} is null`);
       else {
         // PGlite wants real booleans, not the text from the URL.
         values.push(value === "true" ? true : value === "false" ? false : value);
