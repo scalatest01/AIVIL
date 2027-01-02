@@ -21,7 +21,7 @@ const server = http.createServer(async (req, res) => {
   if (!Object.hasOwn(PRICES, item) || !Number.isInteger(quantity) || quantity < 1 || total !== PRICES[item] * quantity) {
     return reply(400, { error: "item, quantity and the matching total are required" });
   }
-  fs.appendFileSync(ORDERS, JSON.stringify({ item, quantity, total }) + "\n");
+  fs.appendFileSync(ORDERS, JSON.stringify({ item, quantity, total, at: new Date().toISOString() }) + "\n");
   reply(201, { ordered: true, total });
 });
 server.listen(Number(process.env.PORT || 4000), process.env.HOST || "127.0.0.1", () => process.stdout.write(`pretend shop on ${server.address().port}\n`));
