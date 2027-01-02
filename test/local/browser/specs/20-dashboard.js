@@ -589,6 +589,18 @@ module.exports = [
     assert.ok(task);
   }),
 
+  test("company rules are saved and shown", async (h) => {
+    const { admin } = await start(h, "Atlas");
+    await nav(h, "Company Rules");
+    await h.page.getByLabel(/all agents together/).fill("40");
+    await h.page.getByLabel(/Words no agent/).fill("fireworks, knives");
+    await button(h.page, "SAVE RULES").click();
+    await see(h.page, "Saved. It applies to every agent from now on.");
+    await h.shot("85-company-rules");
+    const { rules } = (await h.server.call("GET", "/account/rules", { key: admin })).body;
+    assert.deepEqual([rules.daily_spending_limit, rules.blocked_topics], [40, ["fireworks", "knives"]]);
+  }),
+
   test("demo mode: sample data, read-only, survives reload, exit", async (h) => {
     await h.goto("/app");
     await button(h.page, /EXPLORE LIVE DEMO/).click();

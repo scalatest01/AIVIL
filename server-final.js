@@ -2,6 +2,7 @@ require("dotenv").config();
 const { sendRogueAlert, sendApprovalNotice } = require("./email");
 const { risksIn } = require("./risks");
 const { outsideScope, poorRecord, RECENT } = require("./scope");
+const companyModule = require("./company");
 
 const express = require("express");
 const cors    = require("cors");
@@ -126,6 +127,8 @@ const must = (result) => {
   }
   return result;
 };
+
+const company = companyModule({ supabase, must });
 
 // ─── PLAN LIMITS ──────────────────────────────────────────────────────────────
 const PLAN_LIMITS = {
@@ -383,6 +386,8 @@ delegation(app, { supabase, must, requireApiKey, limiter: auditLimiter, policyEr
   generateAgentId: (...a) => generateAgentId(...a), realHash: (...a) => realHash(...a), generateApiKey: (...a) => generateApiKey(...a),
   newPublicKey: () => crypto.generateKeyPairSync("ec", { namedCurve: "P-256", publicKeyEncoding: { type: "spki", format: "pem" },
     privateKeyEncoding: { type: "pkcs8", format: "pem" } }).publicKey });
+
+company.routes(app, { requireApiKey, policyError });
 
 // ─── HEALTH ───────────────────────────────────────────────────────────────────
 app.get("/", (req, res) => res.json({ name: "AIVIL API", version: "1.0.2", status: "live" }));
@@ -961,9 +966,11 @@ const ruleBlock = (policy, action) => {
 };
 
 // Every outcome the database could choose, each with its own signature.
-const buildOutcomes = async (agent, action, amount, timestamp, held) => {
+const buildOutcomes = async (agent, action, amount, timestamp, held, companyRules, overTotal) => {
   const policy = agent.policy ?? {};
-  const blocked = ruleBlock(policy, action);
+  // The agent's own rules first, then the company's blocks and its daily total.
+  const blocked = ruleBlock(storedPolicyUsable(policy) ? company.addBlocks(policy, companyRules) : policy, action)
+    || (overTotal && { flag: "COMPANY_DAILY_LIMIT", reason: overTotal });
   // At or above the threshold a person has to agree. "approved" is then not even
   // offered to the database, so an older record_audit cannot choose it: it fails,
   // nothing is recorded and the caller gets no verdict.
@@ -1106,7 +1113,14 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
         .order("created_at", { ascending: false }).limit(RECENT));
       held.push(...poorRecord((past || []).map((p) => p.verdict)));
     }
-    const outcomes = await buildOutcomes(agent, action, amount, timestamp, held);
+    const companyRules = await company.read(req.developerId);
+    // A lower company threshold makes it wait, like the agent's own would.
+    const threshold = companyRules.requires_human_signoff_over;
+    if (threshold !== null && amount > 0 && amount >= threshold) {
+      held.push({ flag: "COMPANY_APPROVAL_LIMIT", warning: `$${amount} requires human approval (company threshold: $${threshold}).` });
+    }
+    const overTotal = await company.overTotal(req.developerId, companyRules, amount);
+    const outcomes = await buildOutcomes(agent, action, amount, timestamp, held, companyRules, overTotal);
     const { data, error } = await supabase.rpc("record_audit", {
       p_developer_id: req.developerId,
       p_agent_id: agent.id,
@@ -1331,6 +1345,11 @@ app.post("/agents/:id/approvals/:approvalId/claim", auditLimiter, requireApiKey,
   }
   if (!isAmount(action.amount)) return badRequest(res, "action.amount must be the approved amount");
   await withApprovals(async () => {
+    // The company's rules may have tightened since this was approved.
+    const rules = await company.read(req.developerId);
+    const blocked = ruleBlock(company.addBlocks({}, rules), action);
+    const refusal = blocked?.reason || await company.overTotal(req.developerId, rules, action.amount);
+    if (refusal) return res.status(409).json({ success: false, claimed: false, error: refusal, code: "COMPANY_RULES" });
     const data = await approvalCall("claim_approval", {
       p_developer_id: req.developerId, p_agent_id: req.params.id, p_key_id: req.keyId, p_request_id: req.params.approvalId,
       // Filled in the same way as when the request was made.

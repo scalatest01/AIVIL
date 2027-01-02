@@ -3,6 +3,7 @@ import { InfoLinks } from "./InfoPages";
 import { SWITCH, forgetDashboardKey, rememberKey, storedKey } from "./dashboardSession";
 import ConnectAgent from "./ConnectAgent";
 import ActivityScreen from "./ActivityScreen";
+import CompanyRules from "./CompanyRules";
 
 const API = "https://api.aivildev.com";
 const DEMO_KEY = "aivil_demo";
@@ -361,6 +362,7 @@ function Sidebar({ active, setActive, rogueCount }) {
     { id:"overview", icon:"⊞", label:"Overview" },
     { id:"agents", icon:"◈", label:"My Agents" },
     { id:"activity", icon:"◷", label:"Activity" },
+    { id:"rules", icon:"▤", label:"Company Rules" },
     { id:"approvals", icon:"☑", label:"Approvals" },
     { id:"audit", icon:"⊠", label:"Audit Log" },
     { id:"security", icon:"◉", label:"Security", badge:rogueCount },
@@ -1704,6 +1706,7 @@ export default function RealDashboard() {
             {active==="overview" && <OverviewScreen agents={agents} auditLogs={auditLogs} developer={developer} setActive={setActive}/>}
             {active==="agents"   && <AgentsScreen agents={agents} apiKey={apiKey} onRefresh={()=>loadData(apiKey, true)} setActive={setActive}/>}
             {active==="activity" && (isDemo ? <div style={{ color:C.textDim, fontSize:12 }}>Activity needs a real account. The demo has none.</div> : <ActivityScreen api={api} apiKey={apiKey} agents={agents} onRefresh={()=>loadData(apiKey, true)}/>)}
+            {active==="rules" && (isDemo ? <div style={{ color:C.textDim, fontSize:12 }}>Company rules need a real account. The demo has none.</div> : <CompanyRules api={api} apiKey={apiKey}/>)}
             {active==="approvals" && (isDemo ? <div style={{ color:C.textDim, fontSize:12 }}>Approvals need a real account. The demo has none.</div> : <ApprovalsScreen/>)}
             {active==="audit"    && <AuditScreen auditLogs={auditLogs}/>}
             {active==="security" && <SecurityScreen agents={agents} auditLogs={auditLogs} apiKey={apiKey} onRefresh={()=>loadData(apiKey, true)}/>}
