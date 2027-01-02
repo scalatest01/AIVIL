@@ -168,22 +168,39 @@ module.exports = (app, { supabase, must, requireApiKey, limiter, fireWebhook, si
 
   app.get("/activity", requireApiKey, async (req, res) => {
     if (req.isDemo) return res.json({ success: true, demo: true, agents: [], tasks: [] });
-    const { data: agents } = must(await supabase.from("agents").select("id, name, owner, status, last_seen_at, parent_id")
+    const { data: agents } = must(await supabase.from("agents").select("id, name, owner, status, last_seen_at, last_audit_date, parent_id, born_at")
       .eq("developer_id", req.developerId).order("born_at", { ascending: false }));
     const { data: tasks } = must(await supabase.from("agent_tasks").select("id, agent_id, name, status, cost_usd, note, started_at, finished_at, waits_for")
       .eq("developer_id", req.developerId).gte("started_at", new Date(Date.now() - 30 * DAY).toISOString())
       .order("started_at", { ascending: false }).limit(1000));
-    const shown = await Promise.all(agents.map(async ({ last_seen_at, ...a }) => {
+    // One query each for the whole account, however many agents it has.
+    const { data: refused } = must(await supabase.from("audit_log").select("agent_id, flags")
+      .eq("developer_id", req.developerId).eq("verdict", "BLOCKED").gte("created_at", new Date(Date.now() - 7 * DAY).toISOString())
+      .order("created_at", { ascending: false }).limit(1000));
+    const ids = agents.filter((a) => a.parent_id).map((a) => a.id);
+    // Missing until migration 014 is run; loans are then simply not shown.
+    const { data: loans } = ids.length ? await supabase.from("budget_loans").select("lender_id, borrower_id, amount")
+      .eq("day", new Date().toISOString().slice(0, 10)).in("borrower_id", ids) : { data: [] };
+    const sum = (field, id) => (loans || []).filter((l) => l[field] === id).reduce((s, l) => s + Number(l.amount), 0);
+    const shown = agents.map(({ last_seen_at, last_audit_date, born_at, ...a }) => {
       const own = tasks.filter((t) => t.agent_id === a.id);
-      const { data: log } = must(await supabase.from("audit_log").select("created_at").eq("agent_id", a.id)
-        .order("created_at", { ascending: false }).limit(1));
-      const times = [last_seen_at, log?.[0]?.created_at].filter(Boolean).map((t) => new Date(t).getTime());
+      const times = [last_seen_at, last_audit_date].filter(Boolean).map((t) => new Date(t).getTime());
       const done = own.filter((t) => t.status === "done").length;
       const failed = own.filter((t) => t.status === "failed").length;
-      return { ...a, last_seen: times.length ? new Date(Math.max(...times)).toISOString() : null,
+      const how = performance(own);
+      const last = times.length ? Math.max(...times) : null;
+      const overBudget = refused.filter((r) => r.agent_id === a.id && r.flags?.includes("EXCEEDS_DAILY_LIMIT")).length;
+      const suggestions = a.status !== "active" ? [] : [
+        done + failed >= 4 && failed >= done && "At least half of its tasks fail. Check it before giving it more work.",
+        how.trend === "worse" && "It is doing worse than in the 15 days before. Look at its recent failed tasks.",
+        overBudget >= 3 && `Refused ${overBudget} times this week for its daily budget. Raise it${a.parent_id ? ", or let its parent share" : ""}.`,
+        a.parent_id && Date.now() - (last ?? new Date(born_at).getTime()) > 7 * DAY && "Not heard from in 7 days. Stop it to give its budget back.",
+      ].filter(Boolean);
+      return { ...a, suggestions, borrowed_today: sum("borrower_id", a.id), lent_today: sum("lender_id", a.id),
+        last_seen: last ? new Date(last).toISOString() : null,
         running: own.filter((t) => t.status === "running").length, waiting: own.filter((t) => t.status === "waiting").length,
-        done, failed, cost_30d: total(own), ...performance(own) };
-    }));
+        done, failed, cost_30d: total(own), ...how };
+    });
     const list = tasks.slice(0, 50).map(({ waits_for, ...t }) => ({ ...t, after: (waits_for || []).map((id) => {
       const before = tasks.find((x) => x.id === id);
       return before ? { name: before.name, status: before.status } : { name: "an older task", status: null };

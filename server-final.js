@@ -259,6 +259,7 @@ const POLICY_FIELDS = {
   max_requests_per_hour:       (v) => Number.isInteger(v) && v >= 0 && v <= 1e6,
   daily_cost_limit:            isMoney,
   can_delegate:                (v) => typeof v === "boolean",
+  share_budget:                (v) => typeof v === "boolean",
 };
 
 // Returns what is wrong with a policy sent by a client, or null.
@@ -568,6 +569,7 @@ app.post("/agents", requireApiKey, async (req, res) => {
     jurisdiction: jurisdiction || "Delaware_USA",
     ...(policy?.daily_cost_limit !== undefined && { daily_cost_limit: policy.daily_cost_limit }),
     ...(policy?.can_delegate !== undefined && { can_delegate: policy.can_delegate }),
+    ...(policy?.share_budget !== undefined && { share_budget: policy.share_budget }),
   };
 
   const { data: agent, error } = await supabase.from("agents").insert({
@@ -1121,6 +1123,12 @@ app.post("/agents/:id/audit", auditLimiter, requireApiKey, async (req, res) => {
     }
     const overTotal = await company.overTotal(req.developerId, companyRules, amount);
     const outcomes = await buildOutcomes(agent, action, amount, timestamp, held, companyRules, overTotal);
+    // A helper short of budget may borrow from the agent it works for, only for an
+    // action that would otherwise be approved without a person.
+    if (agent.parent_id && amount > 0 && outcomes.approved) {
+      const { error: loanError } = await supabase.rpc("borrow_budget", { p_developer_id: req.developerId, p_agent_id: agent.id, p_amount: amount });
+      if (loanError) console.error("Budget sharing failed:", loanError.message);
+    }
     const { data, error } = await supabase.rpc("record_audit", {
       p_developer_id: req.developerId,
       p_agent_id: agent.id,
